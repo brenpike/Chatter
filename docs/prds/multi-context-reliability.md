@@ -17,7 +17,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - **Ports follow the open Unit of Work.** A handler that injects a reliability port gets the one for the running command's context. Code outside any handler uses the Context-Typed Unit of Work to choose its database.
 - **No Cross-Context Dispatch.** An in-process dispatch of another module's command while a Unit of Work is open is refused. Modules exchange such work as messages through the outbox (ADR-0045).
 - **Delivery Entry per context.** The Delivery Entry is keyed by receive attempt and context, so each module's first command in a receive attempt is gated in its own inbox.
-- **Unchanged by default.** Single-context hosts behave as today, with no schema change. Three changes reach them. First, a nested Unit of Work on a new DI scope puts back the transaction entry it overwrote and leaves its own transaction id as the current one. Second, the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it, and a send inside an open transaction with no transaction context now carries that transaction's id and gets the outbox behaviour's first attempt. Third, a command dispatched in process through the caller's DI scope no longer has its outbox batch processed before the caller commits (#561).
+- **Unchanged by default.** Single-context hosts behave as today, with no schema change. Three changes reach them. First, a nested Unit of Work on a new DI scope puts back the transaction entry it overwrote and leaves its own transaction id as the current one. Second, the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it, and a send inside an open transaction with no transaction context now carries that transaction's id and gets the outbox behaviour's first attempt. Third, a command dispatched in process through the caller's DI scope no longer has its outbox batch processed before the caller commits (#561). One exception follows from it: when a single-context host's own code begins a transaction and dispatches a command in it, that command's behaviour no longer publishes the outbox rows, and only the outbox drain does. Such a host migrates by enabling `WithOutboxPollingProcessor`.
 
 ## User Stories
 
@@ -49,7 +49,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - A command mapped to A and dispatched through a new DI scope inside A's open Unit of Work has the sends its handler makes through the caller's handler context committed or rolled back with the caller, and those sends carry the caller's batch id. Outbox dispatch in the solution design says how a batch's rows are published.
 - A delivered event whose handlers dispatch one command to A and one to B gates both, each in its own context's inbox, across a recovery retry.
 - Retention is configured and applied per context.
-- A single-context host behaves exactly as today, and its existing tests pass unchanged; no schema change is required of it. Three changes reach it. First, a nested Unit of Work on a new DI scope puts back the transaction entry it overwrote and leaves its own transaction id as the current one. Second, the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it, and a send inside an open transaction with no transaction context now carries that transaction's id and gets the outbox behaviour's first attempt. Third, a command dispatched in process through the caller's DI scope no longer has its outbox batch processed before the caller commits (#561).
+- A single-context host behaves exactly as today, and its existing tests pass unchanged; no schema change is required of it. Three changes reach it. First, a nested Unit of Work on a new DI scope puts back the transaction entry it overwrote and leaves its own transaction id as the current one. Second, the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it, and a send inside an open transaction with no transaction context now carries that transaction's id and gets the outbox behaviour's first attempt. Third, a command dispatched in process through the caller's DI scope no longer has its outbox batch processed before the caller commits (#561). One exception follows from it: when a single-context host's own code begins a transaction and dispatches a command in it, that command's behaviour no longer publishes the outbox rows, and only the outbox drain does. Such a host migrates by enabling `WithOutboxPollingProcessor`.
 
 ## Implementation Decisions
 
@@ -58,7 +58,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - **Registration surface.** One multi-context registration entry, grouped per context, offering selection by assembly (handled commands only) and by individual command type, plus an exemption list. It is mutually exclusive with the single-context entry points, and its refusals are staged so that a refusal changes nothing (ADR-0032).
 - **Ports.** The non-generic reliability ports forward to the Unit of Work open for the running command. A new public Context-Typed Unit of Work selects a database explicitly outside handlers.
 - **Outbox routing.** A send or publish inside a Unit of Work is staged in that Unit of Work's context's outbox, reached through the transaction context it opened. A staged row's batch id is the id of the transaction its own context commits it under.
-- **Cross-Context Dispatch refused** (ADR-0045). Adoption of the caller's transaction stays within one context and the caller's DI scope (ADR-0034, ADR-0047).
+- **Cross-Context Dispatch refused** (ADR-0045). Adoption of the caller's transaction stays within one context and the caller's DI scope (ADR-0006's "Clarifying amendment — per-invocation commit ownership on the unit of work"; ADR-0047).
 - **Delivery Entry** (ADR-0041) is keyed by receive attempt and context.
 - **Dispatch and retention per context.** One outbox drain per registered context, each claiming and stamping its rows inside its own context's transaction (ADR-0035); retention configured per context.
 - **Ordering.** This initiative lands before bound receivers (#557), which builds on it.
@@ -73,7 +73,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 ## Success Metrics
 
 - The downstream modular monolith runs two or more modules, each with its own database, on Chatter's relational reliability with no hand-written unit of work, inbox or outbox.
-- No existing single-context host needs a code or schema change to upgrade.
+- No existing single-context host needs a code or schema change to upgrade, with one exception: a host whose own code begins a transaction and dispatches a command in it enables `WithOutboxPollingProcessor`, because that command's behaviour no longer publishes the outbox rows and only the outbox drain does.
 - No duplicate dispatch and no lost reaction is observed in the two-database integration tests.
 
 ## Out of Scope
@@ -90,5 +90,5 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 
 ## Further Notes
 
-- **Versioning.** Expected additive (minor) bumps for `Chatter.MessageBrokers.Reliability.EntityFramework` and `Chatter.MessageBrokers`; the solution design confirms.
+- **Versioning.** Expected additive (minor) bumps for `Chatter.MessageBrokers.Reliability.EntityFramework` and `Chatter.MessageBrokers`; the solution design confirms. `Chatter.MessageBrokers`' minor release also carries the behaviour change in the third change under "Unchanged by default", under the 0.x rule that a minor release may carry a breaking change.
 - **Downstream design notes.** The downstream system's own documents overstate ADR-0006's amendment as having rejected multiple contexts on cost; it rejected hoisting `TContext` to one entry point. Not a Chatter change.

@@ -5,7 +5,7 @@ date: 2026-12-09
 
 # A command never dispatches in-process to a command of another context
 
-In multi-context mode each module owns its own `DbContext` and database, with no distributed transaction. A handler running in one context's Unit of Work that dispatches in process a Command the Relational Reliability Registry maps to another context would commit in a second, separate transaction, and a later failure of the first would leave the second committed. Such a Cross-Context Dispatch is refused. Modules exchange that work as a message sent through the outbox: the sender commits it with its own writes, and the receiving module handles it in its own transaction, deduplicated by its own inbox. Within one context, adoption of the caller's transaction is unchanged (ADR-0034). Initiative `multi-context-reliability`, issue #556.
+In multi-context mode each module owns its own `DbContext` and database, with no distributed transaction. A handler running in one context's Unit of Work that dispatches in process a Command the Relational Reliability Registry maps to another context would commit in a second, separate transaction, and a later failure of the first would leave the second committed. Such a Cross-Context Dispatch is refused. Modules exchange that work as a message sent through the outbox: the sender commits it with its own writes, and the receiving module handles it in its own transaction, deduplicated by its own inbox. Within one context, adoption of the caller's transaction is unchanged (ADR-0006's "Clarifying amendment — per-invocation commit ownership on the unit of work"). Initiative `multi-context-reliability`, issue #556.
 
 ## Considered options
 
