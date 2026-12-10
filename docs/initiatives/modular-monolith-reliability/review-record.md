@@ -101,6 +101,7 @@ Diminishing-returns advisory: signals recurrence (the send-outside-a-Unit-of-Wor
 - R2-04: in multi-context mode the forwarding router and outbox refuse with no open Unit of Work whatever the context count; the one-context shortcut stays for IUnitOfWork only. Strong recommendation. Touches: an ADR amendment (ADR-0047, proposed).
 - R2-05: UnitOfWork<TContext> restores the TransactionContext entries it overwrote. Strong recommendation. Touches: none. It also changes single-context behaviour for nested scopes, which is in scope as a fix.
 - Round-2 diminishing-returns option: accept bounded edge cases as recorded residuals in round 3. Recommendation. Touches: none.
+- Nested same-context handler sends (round-2 fix run, local review): the relational outbox stamps each row with the id of the transaction its own context holds open, not the id read from the shared TransactionContext entry, so a nested handler's context sends staged in the caller's outbox carry the caller's batch id and are dispatched by the caller's OutboxProcessingBehavior without the polling processor. Strong recommendation. Touches: an ADR amendment (ADR-0047, proposed). It also changes single-context behaviour for nested scopes, which is in scope as a fix. The D8 and R1-14 decision is unchanged: rows committed through IUnitOfWork<TContext> outside a handler need the polling processor.
 
 ## Decisions asked
 
