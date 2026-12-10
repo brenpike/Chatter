@@ -23,7 +23,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - **No Cross-Context Dispatch.** An in-process dispatch of another module's command while a Unit of Work is open is refused. Modules exchange such work as messages through the outbox (ADR-0045).
 - **Delivery Entry per context.** The Delivery Entry is keyed by receive attempt and context, so each module's first command in a receive attempt is gated in its own inbox.
 - **Bound Receivers.** An event receiver can name the handlers it dispatches to. A delivery it takes runs only those handlers, and its inbox entries use the Receiver-Scoped Inbox Key (ADR-0044).
-- **Unchanged by default.** Single-context hosts and unbound receivers behave as today, with no schema change.
+- **Unchanged by default.** Single-context hosts and unbound receivers behave as today, with no schema change. The one exception is a fix to a nested Unit of Work on a new DI scope, which now puts back the transaction entry it overwrote.
 - **README accuracy.** The README states what the code does about several receivers per message type.
 
 ## User Stories
@@ -52,10 +52,10 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - A command mapped to two contexts is refused at registration, naming the command type and both contexts.
 - In multi-context mode, a handled command neither mapped nor exempted is refused at startup; a command both mapped and exempted is refused at registration.
 - A host that uses the single-context registration and the multi-context registration together is refused at registration, and the refusal changes nothing in the service collection.
-- An exempted command runs with no Unit of Work of its own; inside an open Unit of Work its sends are staged in that Unit of Work's outbox.
+- An exempted command runs with no Unit of Work of its own; dispatched through the caller's DI scope inside an open Unit of Work, its sends are staged in that Unit of Work's outbox.
 - A handler injecting `IUnitOfWork`, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox` or `IRouteBrokeredMessages` reaches the running command's context; used with no Unit of Work open while more than one context is registered, each refuses and names the registered contexts.
 - A Context-Typed Unit of Work opened on A outside any handler commits its writes and its outbox sends in A's database.
-- A send outside any Unit of Work while more than one context is registered is refused.
+- In multi-context mode, a send outside any Unit of Work is refused, whatever the number of registered contexts. The Error Queue forward is excluded: it bypasses the outbox and reaches the broker.
 - An in-process dispatch, inside A's open Unit of Work, of a command mapped to B is refused; one mapped to A and dispatched through the caller's DI scope adopts the caller's transaction as today, and one dispatched through a new DI scope opens its own transaction as today.
 - A delivered event whose handlers dispatch one command to A and one to B gates both, each in its own context's inbox, across a recovery retry.
 - Retention is configured and applied per context.
@@ -66,7 +66,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - A host that configures a Bound Receiver alongside a Cosmos inbox, standalone or document-tier, is refused at startup, naming both.
 - A handler bound to two receivers, a handler unbound while every receiver of its type is bound, and a binding on a command receiver are each refused.
 - An in-process publish of a bound event type still reaches every handler.
-- An unbound receiver and a single-context host behave exactly as today, and their existing tests pass unchanged; no schema change is required of them.
+- An unbound receiver and a single-context host behave exactly as today, and their existing tests pass unchanged; no schema change is required of them. The one exception is a fix to a nested Unit of Work on a new DI scope, which now puts back the transaction entry it overwrote.
 - The Message Brokers README describes several receivers per message type as the code behaves.
 
 ## Implementation Decisions
@@ -79,7 +79,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - **Cross-Context Dispatch refused** (ADR-0045). Adoption of the caller's transaction stays within one context and the caller's DI scope (ADR-0034, ADR-0047).
 - **Delivery Entry** (ADR-0041) is keyed by receive attempt and context.
 - **Dispatch and retention per context.** One outbox drain per registered context, each claiming and stamping its rows inside its own context's transaction (ADR-0035); retention configured per context.
-- **Binding is event-only and broker-neutral.** It lives in the core receiver options, so every broker inherits it; only Azure Service Bus gains convenience overloads. A bound receiver filters the event dispatcher's resolved handlers to its bound set. Keyed service registration was rejected because a keyed handler is no longer resolved by the normal handler lookup, which would stop an in-process publish from reaching it.
+- **Binding is event-only and broker-neutral.** It lives in the core receiver options, so every broker inherits it; only Azure Service Bus gains binding methods. A bound receiver filters the event dispatcher's resolved handlers to its bound set. Keyed service registration was rejected because a keyed handler is no longer resolved by the normal handler lookup, which would stop an in-process publish from reaching it.
 - **Inbox key** (ADR-0044). A Bound Receiver's deliveries are recorded under the Receiver-Scoped Inbox Key, `<receiving path>|<MessageId>`, in the existing key; unbound receivers keep the bare message id. No schema change.
 - **Ordering.** The multi-context work (#556) lands before binding (#557). The README correction is independent of both.
 
@@ -106,7 +106,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - Delivering an outbox row in process to another module's handler, skipping the broker.
 - Multi-context support for the Cosmos tier, which already has its per-command container registry.
 - Distributed or cross-database transactions.
-- Binding convenience overloads for RabbitMQ and SQL Service Broker; they get binding through the core receiver options only.
+- Binding methods for RabbitMQ and SQL Service Broker; they get binding through the core receiver options only.
 - Scoping the Cosmos tier's inbox marker by receiver; its markers are per container. A host that configures a Bound Receiver alongside a Cosmos inbox is refused at startup instead.
 - #264: which inbound message context values an outbound message inherits.
 - Changing ADR-0012's event fan-out failure semantics.

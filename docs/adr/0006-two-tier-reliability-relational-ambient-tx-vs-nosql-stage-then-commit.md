@@ -213,6 +213,8 @@ It does **not** close it, and neither would the obvious remedy on its own. `stra
 
 ### Clarifying amendment — the one-`DbContext` rule governs single-context mode
 
+**Amended 2026-12-09 (#556)**, from design review of initiative `modular-monolith-reliability`, while ADR-0046 is proposed. This amendment takes effect when ADR-0046 is accepted; until then the text above stands as accepted.
+
 **This is a narrowing of one amendment's scope, not a reversal.** The two-tier decision, the canonical resolved order and the one-`DbContext` binding are intact. All prior prose is preserved verbatim as an audit trail; the status of this ADR remains `accepted`.
 
 **What is narrowed.** "Clarifying amendment — one `DbContext` per relational reliability pipeline, bound at registration" states its rule for every relational reliability pipeline. That rule governs single-context mode: a host that configures reliability through the four single-context entry points `WithUnitOfWorkBehavior<TContext>()`, `WithInboxBehavior<TContext>()`, `WithOutboxProcessingBehavior<TContext>()` and `WithReliabilityRetention<TContext>(...)`. There it holds unchanged: the first entry point records the `ReliabilityContextBinding`, and a later entry point naming a different context is refused.
