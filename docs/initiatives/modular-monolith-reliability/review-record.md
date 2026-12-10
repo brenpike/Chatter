@@ -22,7 +22,7 @@ open:
   high: 0
   medium: 0
   low: 0
-rounds: 1
+rounds: 2
 clean_round: false
 ---
 
@@ -33,12 +33,20 @@ clean_round: false
 - docs/prds/modular-monolith-reliability.md
 - docs/initiatives/modular-monolith-reliability/solution-design.md
 - docs/adr/0044 to 0049 (the ADRs this pull request adds)
+- docs/adr/0006 and docs/adr/0012 (amended by this pull request)
+- src/Chatter.MessageBrokers/CONTEXT.md and src/Chatter.MessageBrokers.Reliability.EntityFramework/CONTEXT.md (glossary entries edited, not stamped)
 
 ## Rounds
 
 ### Round 1
 
-Reviewed commit `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`. One cerebrate pass, on cerebrate's default model, covering the PRD, the solution design, ADRs 0044 to 0049 and the glossary entries, on angles A and B. No local review tool pass: the design touches no trust boundary, credentials or merge path. Not clean: 23 new findings.
+Reviewed commit `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`. One cerebrate pass, on cerebrate's default model, covering the PRD, the solution design, ADRs 0044 to 0049 and the glossary entries, on angles A and B. Touches: yes (trust boundary and credentials, D2 and D3). Tool pass: the local review of the design run on `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`, clean, with findings 1552992d, 702a1fae, 6d2bb371 and f45d64ed rejected under recorded decisions. Not clean: 23 new findings.
+
+### Round 2
+
+Reviewed commit `dc3a028c8c36fb18ce4e63935c2f9ab1e7b31ed1`, previous `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`. One cerebrate pass on cerebrate's default model, covering the change since round 1, the round-1 fixes (all in place) and the decisions listed for veto. Tool pass: the local review of the round-1 fix run on `dc3a028c8c36fb18ce4e63935c2f9ab1e7b31ed1`, clean, with findings 49c35363 and 402256bb rejected under recorded decisions. Not clean: 12 new findings.
+
+Diminishing-returns advisory: signals recurrence (the send-outside-a-Unit-of-Work surface R1-01 fixed draws R2-02, R2-03 and R2-04) and trend (severity falls from high to medium and low, while each fix adds surface). Option taken: accept the rest as recorded residuals. This round's findings are all fixed now, because each fix is a bounded document change. In round 3, a new finding that an existing safeguard already bounds is recorded as a residual rather than reopening the design. A realistic, high-impact finding is still fixed.
 
 ## Findings
 
@@ -67,15 +75,32 @@ Reviewed commit `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`. One cerebrate pass, 
 | R1-21 | 1 | A | low | fixed | The Bound Receiver and Delivery Entry glossary entries are updated. |
 | R1-22 | 1 | B | low | fixed | Seam 6 names the test project references it needs. |
 | R1-23 | 1 | B | low | fixed | The open-context stack is flow-static (AsyncLocal) for the refusal check, with a cross-scope test. |
+| R2-01 | 2 | confirm | medium | fixed | Touches is yes, the tool passes are recorded, the D3 label is corrected to D2, and ADR-0006, ADR-0012 and the CONTEXT.md files are listed. |
+| R2-02 | 2 | confirm | medium | fixed | D10 covers a host's own IMaxReceivesExceededAction and its supported route, the Failure-modes sentence is narrowed to dispatch-time sends, and a README note and a verification row are added. |
+| R2-03 | 2 | confirm | medium | fixed | The startup check refuses a RoutingSlipBehavior registered before the reliability behaviours, with a verification row; the single-context counterpart is noted under #560. |
+| R2-04 | 2 | confirm | medium | fixed | In multi-context mode the forwarding router and outbox refuse a send with no open Unit of Work in their own scope, whatever the context count. ADR-0047 is amended. |
+| R2-05 | 2 | confirm | medium | fixed | UnitOfWork<TContext> restores the TransactionContext entries in its finally, the delivery-scope dispatcher effect is documented, and verification rows are added for both. |
+| R2-06 | 2 | confirm | medium | fixed | The binding methods share the existing Core bodies including the ServiceBusReceiverRegistry call, the maxConcurrentCalls variant is stated, and a session-receiver row is added. |
+| R2-07 | 2 | confirm | low | fixed | A shared `:memory:` SqliteConnection instance is refused, with a fact. |
+| R2-08 | 2 | confirm | low | fixed | Started receiving paths are compared case-insensitively, with a verification case. |
+| R2-09 | 2 | confirm | low | fixed | Seam 6 raises the matching pins and adds the SqlClient and Pkcs pins. |
+| R2-10 | 2 | confirm | low | fixed | Multi-context glossary sentences follow the pin lists, are marked decided and not yet pinned, and carry corrected citations. |
+| R2-11 | 2 | confirm | low | fixed | Exempted-command staging and event-handler refusal are qualified. |
+| R2-12 | 2 | confirm | low | fixed | The ADR-0006 amendment is dated and conditional, the text says "binding methods", and the PRD criterion excludes the Error Queue forward. |
 
 ## Decisions taken, listed for veto
 
-- D3 (design run): the open Unit of Work record is kept per async call flow, set on entry and restored on exit. Strong recommendation. Touches: no scope, ADR amendment, trust, credentials or merge path.
+- D2 (design run): the open Unit of Work record is kept per async call flow, set on entry and restored on exit. Strong recommendation. Touches: no scope, ADR amendment, trust, credentials or merge path.
 - R1-01: the Error Queue forward bypasses the outbox and routes through the broker router in multi-context mode; event-handler and top-level exempt sends outside a Unit of Work are refused and documented. Strong recommendation from the round-1 pass. Touches: scope (event handlers in a multi-context host send through an in-process command, not directly).
 - R1-08: the binding overload shape prefers a distinct method name. Recommendation. Touches: none of scope, ADR amendment, trust, credentials or merge path.
 - R1-12: the mixed-mode refusal cases go in a new test class rather than redefining the unchanged-tests oracle. Recommendation. Touches: none.
 - R1-23: the open-context stack is flow-static rather than narrowing ADR-0047's sentence. Recommendation. Touches: none.
 - R1-09, R1-10: amend ADR-0012 and ADR-0006. Strong recommendation. Touches: ADR amendment.
+- Routing slip (round-1 fix run): the next-step send is staged in the command's own outbox when the routing slip runs inside reliability, and a routing slip registered before the reliability behaviours is refused at startup (R2-03). Strong recommendation. Touches: none.
+- Ports follow only a transaction opened in their own DI scope; another scope's open transaction counts only toward the Cross-Context Dispatch refusal (round-1 fix run). Strong recommendation. Touches: none.
+- R2-04: in multi-context mode the forwarding router and outbox refuse with no open Unit of Work whatever the context count; the one-context shortcut stays for IUnitOfWork only. Strong recommendation. Touches: an ADR amendment (ADR-0047, proposed).
+- R2-05: UnitOfWork<TContext> restores the TransactionContext entries it overwrote. Strong recommendation. Touches: none. It also changes single-context behaviour for nested scopes, which is in scope as a fix.
+- Round-2 diminishing-returns option: accept bounded edge cases as recorded residuals in round 3. Recommendation. Touches: none.
 
 ## Decisions asked
 
