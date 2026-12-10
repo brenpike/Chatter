@@ -22,10 +22,11 @@ Initiative `bound-receivers`, issue #557.
 
 ## Consequences
 
-- The derived key must fit the key column's length. The length rule, the startup refusal for a receiving path too long to fit and the receive-time failure for a longer key are in the initiative's solution design, `docs/initiatives/bound-receivers/solution-design.md`.
+- The derived key must fit the key column's length. The length rule, the startup refusal for a receiving path too long to fit and the receive-time failure for a longer key are in the initiative's solution design, `docs/initiatives/bound-receivers/solution-design.md` (Contracts and seams: Inbox key).
+- The inbox reads the key through a public accessor on the message broker context, and an inbox reports its key column length through a public facet, both additive in `Chatter.MessageBrokers`. They are described in the solution design (Decisions: D6).
 - A delivery with a null or whitespace `MessageId` gets no Receiver-Scoped Inbox Key, so it is no more deduplicated under a Bound Receiver than under an unbound one. The rule is in the solution design (Contracts and seams: Inbox key).
 - A Bound Receiver whose receiving path contains `|` cannot start; the host renames the path or leaves the receiver unbound. The startup refusal is in the solution design (Contracts and seams: Inbox key).
-- A host that uses a Cosmos inbox cannot bind a receiver until the Cosmos tier derives the key. The refusal is described in the solution design.
+- A host that uses a Cosmos inbox cannot bind a receiver until the Cosmos tier derives the key. The refusal is described in the solution design (Decisions: D7).
 - Renaming a bound receiver's receiving path starts a new key space: a delivery already recorded under the old path is not recognised under the new one.
 - Binding or unbinding an existing receiver switches its key form, with the same effect, for the deliveries in flight at the switch.
 - The key applies in a single-context host as it stands. In a multi-context host, which depends on the multi-context-reliability initiative (#562), each context's inbox gates its own first command of a receive attempt (ADR-0048, proposed in the multi-context-reliability initiative) and records it under the delivery's inbox key, so a Bound Receiver's deliveries use the Receiver-Scoped Inbox Key in each such inbox, and the key must fit each registered context's inbox key column.
