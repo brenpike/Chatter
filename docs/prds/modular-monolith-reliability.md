@@ -56,13 +56,14 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - A handler injecting `IUnitOfWork`, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox` or `IRouteBrokeredMessages` reaches the running command's context; used with no Unit of Work open while more than one context is registered, each refuses and names the registered contexts.
 - A Context-Typed Unit of Work opened on A outside any handler commits its writes and its outbox sends in A's database.
 - A send outside any Unit of Work while more than one context is registered is refused.
-- An in-process dispatch, inside A's open Unit of Work, of a command mapped to B is refused; one mapped to A adopts the caller's transaction as today.
+- An in-process dispatch, inside A's open Unit of Work, of a command mapped to B is refused; one mapped to A and dispatched through the caller's DI scope adopts the caller's transaction as today, and one dispatched through a new DI scope opens its own transaction as today.
 - A delivered event whose handlers dispatch one command to A and one to B gates both, each in its own context's inbox, across a recovery retry.
 - Retention is configured and applied per context.
 - Two subscriptions for one event type in one host, each bound to one handler: a delivery on each subscription runs only its own handler, once.
 - A handler that throws on one bound subscription neither skips nor re-runs the handler bound to the other; delivery counts and dead-lettering are per subscription.
 - Two bound subscriptions on one topic, one shared inbox store, one event with one message id: each bound handler's command runs once, and neither is skipped as the other's duplicate. The same holds for the in-memory inbox.
 - A receiving path too long for the Receiver-Scoped Inbox Key to fit the inbox key is refused at startup.
+- A host that configures a Bound Receiver alongside a Cosmos inbox, standalone or document-tier, is refused at startup, naming both.
 - A handler bound to two receivers, a handler unbound while every receiver of its type is bound, and a binding on a command receiver are each refused.
 - An in-process publish of a bound event type still reaches every handler.
 - An unbound receiver and a single-context host behave exactly as today, and their existing tests pass unchanged; no schema change is required of them.
@@ -75,7 +76,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - **Registration surface.** One multi-context registration entry, grouped per context, offering selection by assembly (handled commands only) and by individual command type, plus an exemption list. It is mutually exclusive with the single-context entry points, and its refusals are staged so that a refusal changes nothing (ADR-0032).
 - **Ports.** The non-generic reliability ports forward to the Unit of Work open for the running command. A new public Context-Typed Unit of Work selects a database explicitly outside handlers.
 - **Outbox routing.** A send or publish inside a Unit of Work is staged in that Unit of Work's context's outbox, reached through the transaction context it opened.
-- **Cross-Context Dispatch refused** (ADR-0045). Adoption of the caller's transaction stays within one context (ADR-0034).
+- **Cross-Context Dispatch refused** (ADR-0045). Adoption of the caller's transaction stays within one context and the caller's DI scope (ADR-0034, ADR-0047).
 - **Delivery Entry** (ADR-0041) is keyed by receive attempt and context.
 - **Dispatch and retention per context.** One outbox drain per registered context, each claiming and stamping its rows inside its own context's transaction (ADR-0035); retention configured per context.
 - **Binding is event-only and broker-neutral.** It lives in the core receiver options, so every broker inherits it; only Azure Service Bus gains convenience overloads. A bound receiver filters the event dispatcher's resolved handlers to its bound set. Keyed service registration was rejected because a keyed handler is no longer resolved by the normal handler lookup, which would stop an in-process publish from reaching it.
@@ -106,14 +107,14 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - Multi-context support for the Cosmos tier, which already has its per-command container registry.
 - Distributed or cross-database transactions.
 - Binding convenience overloads for RabbitMQ and SQL Service Broker; they get binding through the core receiver options only.
-- Scoping the Cosmos tier's inbox marker by receiver; its markers are per container. Noted, not built.
+- Scoping the Cosmos tier's inbox marker by receiver; its markers are per container. A host that configures a Bound Receiver alongside a Cosmos inbox is refused at startup instead.
 - #264: which inbound message context values an outbound message inherits.
 - Changing ADR-0012's event fan-out failure semantics.
 - Migrating or rewriting existing inbox rows.
 
 ## Further Notes
 
-- **ADR-0044 and the Cosmos tier.** ADR-0044 says the same key derivation applies to the Cosmos marker id, while this PRD leaves Cosmos receiver scoping out of scope. Open question for the solution design: whether two bound receivers of one event can dispatch commands mapped to one Cosmos container, and if so whether the Cosmos tier needs the derivation in this initiative or a startup refusal.
+- **ADR-0044 and the Cosmos tier.** The Cosmos tier does not derive the Receiver-Scoped Inbox Key in this initiative. Two bound receivers of one event can reach one Cosmos container, or the standalone Cosmos inbox, and would collide on the marker id, so a host that configures a Bound Receiver alongside a Cosmos inbox, standalone or document-tier, is refused at startup, naming both (ADR-0044).
 - **Length rule.** The exact length limit for the Receiver-Scoped Inbox Key, and the receiving-path length it implies, are for the solution design.
 - **Renaming a bound receiver's path** starts a new key space (ADR-0044); the README needs to say so in the detailed section on binding.
 - **Versioning.** Expected additive (minor) bumps for `Chatter.MessageBrokers.Reliability.EntityFramework`, `Chatter.MessageBrokers`, `Chatter.MessageBrokers.AzureServiceBus` and `Chatter.CQRS`; the solution design confirms.
