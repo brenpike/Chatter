@@ -23,7 +23,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - **No Cross-Context Dispatch.** An in-process dispatch of another module's command while a Unit of Work is open is refused. Modules exchange such work as messages through the outbox (ADR-0045).
 - **Delivery Entry per context.** The Delivery Entry is keyed by receive attempt and context, so each module's first command in a receive attempt is gated in its own inbox.
 - **Bound Receivers.** An event receiver can name the handlers it dispatches to. A delivery it takes runs only those handlers, and its inbox entries use the Receiver-Scoped Inbox Key (ADR-0044).
-- **Unchanged by default.** Single-context hosts and unbound receivers behave as today, with no schema change. The one exception is a fix to a nested Unit of Work on a new DI scope: it puts back the transaction entry it overwrote, and the relational outbox stamps each row with the id of the transaction its own context holds open, so a nested handler's sends staged in the caller's outbox are dispatched by the caller's `OutboxProcessingBehavior`.
+- **Unchanged by default.** Single-context hosts and unbound receivers behave as today, with no schema change. The one exception is a fix to a nested Unit of Work on a new DI scope: it puts back the transaction entry it overwrote, and the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it.
 - **README accuracy.** The README states what the code does about several receivers per message type.
 
 ## User Stories
@@ -35,7 +35,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 5. As a handler author, I want an injected `IUnitOfWork`, inbox or outbox to follow the running command's context, so that existing handlers work unchanged.
 6. As a developer writing an endpoint or a background job, I want a Context-Typed Unit of Work, so that I can send through a chosen module's outbox outside any handler.
 7. As a host developer, I want an in-process dispatch to another module's command refused, so that two databases never half-commit.
-8. As an operator, I want each module's outbox drained and purged on its own, with the existing drain claim arbitration per context, so that each staged row is dispatched once.
+8. As an operator, I want each module's outbox drained and purged on its own, with the existing drain claim arbitration per context, so that each drain claims a row inside its own context's transaction before it publishes it (ADR-0035).
 9. As a host developer, I want a delivery whose handlers dispatch one command into each of two modules to be deduplicated in each module's own inbox, so that a retry re-runs neither module's command.
 10. As a host developer with two modules consuming one event type, I want each subscription bound to its own handlers, so that delivery counts, retries, dead-lettering and failures stay separate per module.
 11. As a host developer, I want two bound subscriptions sharing one inbox store never to treat each other's delivery as a duplicate.
@@ -48,7 +48,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 
 - Two contexts, A and B, registered in one host: a command mapped to A commits its writes, inbox marker and outbox rows in A's database only, and the same holds for B.
 - A redelivered command mapped to B is deduplicated by B's inbox and never looked up in A's.
-- Rows staged in A's and B's outboxes are each dispatched once, with the drain claim arbitration applied per context.
+- Rows staged in A's and B's outboxes are drained per context, with the drain claim arbitration applied per context: each drain claims a row inside its own context's transaction before it publishes it (ADR-0035).
 - A command mapped to two contexts is refused at registration, naming the command type and both contexts.
 - In multi-context mode, a handled command neither mapped nor exempted is refused at startup; a command both mapped and exempted is refused at registration.
 - A host that uses the single-context registration and the multi-context registration together is refused at registration, and the refusal changes nothing in the service collection.
@@ -57,7 +57,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - A Context-Typed Unit of Work opened on A outside any handler commits its writes and its outbox sends in A's database.
 - In multi-context mode, a send outside any Unit of Work is refused, whatever the number of registered contexts. The Error Queue forward is excluded: it bypasses the outbox and reaches the broker.
 - An in-process dispatch, inside A's open Unit of Work, of a command mapped to B is refused; one mapped to A and dispatched through the caller's DI scope adopts the caller's transaction as today, and one dispatched through a new DI scope opens its own transaction as today.
-- A command mapped to A and dispatched through a new DI scope inside A's open Unit of Work has the sends its handler makes through the caller's handler context committed or rolled back with the caller, and dispatched after the caller commits, without the polling processor.
+- A command mapped to A and dispatched through a new DI scope inside A's open Unit of Work has the sends its handler makes through the caller's handler context committed or rolled back with the caller, and those sends carry the caller's batch id. Outbox dispatch in the solution design says how a batch's rows are published.
 - A delivered event whose handlers dispatch one command to A and one to B gates both, each in its own context's inbox, across a recovery retry.
 - Retention is configured and applied per context.
 - Two subscriptions for one event type in one host, each bound to one handler: a delivery on each subscription runs only its own handler, once.
@@ -67,7 +67,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - A host that configures a Bound Receiver alongside a Cosmos inbox, standalone or document-tier, is refused at startup, naming both.
 - A handler bound to two receivers, a handler unbound while every receiver of its type is bound, and a binding on a command receiver are each refused.
 - An in-process publish of a bound event type still reaches every handler.
-- An unbound receiver and a single-context host behave exactly as today, and their existing tests pass unchanged; no schema change is required of them. The one exception is a fix to a nested Unit of Work on a new DI scope: it puts back the transaction entry it overwrote, and the relational outbox stamps each row with the id of the transaction its own context holds open, so a nested handler's sends staged in the caller's outbox are dispatched by the caller's `OutboxProcessingBehavior`.
+- An unbound receiver and a single-context host behave exactly as today, and their existing tests pass unchanged; no schema change is required of them. The one exception is a fix to a nested Unit of Work on a new DI scope: it puts back the transaction entry it overwrote, and the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it.
 - The Message Brokers README describes several receivers per message type as the code behaves.
 
 ## Implementation Decisions
