@@ -243,6 +243,30 @@ rationale. The code is unchanged by this decision — the loop it describes is t
   whose service provider registers that subscriber as the only handler for the event — the answer every
   transport-backed library in the survey reached — not per-handler `catch` inside `EventDispatcher`.
 
+## Amendment: Bound Receivers
+
+**Amended 2026-12-09 (#557)**, for initiative `bound-receivers`, while ADR-0049 is proposed. This amendment clarifies
+where the caller obligation above applies. It changes no decision above, and the text above stands as accepted.
+
+**What changes once Bound Receivers ship (ADR-0049).** A Bound Receiver names the handlers it dispatches to, and a
+delivery it takes runs only those handlers. It filters the handlers `EventDispatcher` resolved for that delivery; it
+does not change which handlers the host's service provider registers. A subscriber whose subscription's receiver is
+bound to it therefore runs apart from its siblings in the same host: its own subscription gives it its own delivery,
+and that delivery reaches no sibling handler, so it fails, retries and recovers on its own.
+
+**What this narrows.** The Decision's caller obligation — its own delivery, dispatched by a separate endpoint or host
+whose service provider registers the subscriber as the only handler for the event — and the revisit-trigger bullet
+under Consequences apply to unbound receivers only. The cost paragraph's closing sentence, which calls that
+obligation the only mechanism that makes a subscriber's fate independent of its siblings', reads the same way: for an
+unbound receiver it is still the only one. A subscriber taken by an unbound receiver is in exactly the position the
+Decision describes, because every delivery an unbound receiver takes dispatches into the host's whole handler set.
+
+**What stays as decided.** An in-process publish of an Event, including one from inside a bound handler, carries no
+binding and still reaches every handler registered for the Event. Inside a bound set, the fan-out failure semantics
+above are unchanged: the bound handlers run in resolution order, the first one that throws ends the dispatch, the
+exception reaches the caller unwrapped, and the bound handlers behind it are not invoked. A redelivered bound delivery
+re-runs its bound set from the start, so event handlers keep the idempotency obligation.
+
 ## References
 
 - Issue #331 — *Event fan-out aborts on the first failing handler, contradicting the documented 'all will
