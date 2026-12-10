@@ -22,7 +22,7 @@ open:
   high: 0
   medium: 0
   low: 0
-rounds: 2
+rounds: 3
 clean_round: false
 ---
 
@@ -47,6 +47,12 @@ Reviewed commit `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`. One cerebrate pass, 
 Reviewed commit `dc3a028c8c36fb18ce4e63935c2f9ab1e7b31ed1`, previous `5bda3ec8f2bfab82b15b26e8adbc14b57ee27740`. One cerebrate pass on cerebrate's default model, covering the change since round 1, the round-1 fixes (all in place) and the decisions listed for veto. Tool pass: the local review of the round-1 fix run on `dc3a028c8c36fb18ce4e63935c2f9ab1e7b31ed1`, clean, with findings 49c35363 and 402256bb rejected under recorded decisions. Not clean: 12 new findings.
 
 Diminishing-returns advisory: signals recurrence (the send-outside-a-Unit-of-Work surface R1-01 fixed draws R2-02, R2-03 and R2-04) and trend (severity falls from high to medium and low, while each fix adds surface). Option taken: accept the rest as recorded residuals. This round's findings are all fixed now, because each fix is a bounded document change. In round 3, a new finding that an existing safeguard already bounds is recorded as a residual rather than reopening the design. A realistic, high-impact finding is still fixed.
+
+### Round 3
+
+Reviewed commit `83ff867a85c062e6ca5ac2f1e3db4b00e9123b1e`, previous `dc3a028c8c36fb18ce4e63935c2f9ab1e7b31ed1`. One cerebrate pass on cerebrate's default model, covering the change since round 2, the round-2 fixes (all in place), the decisions listed for veto, and the local review finding left open when the round-2 fix run's last local review pass was skipped as too-large, which it judged closed. Tool pass: the round-2 fix run's local review escalated twice and its last pass, on `83ff867a85c062e6ca5ac2f1e3db4b00e9123b1e`, was skipped as too-large, with findings a7e55c87, 3043da7d and a4c87e14 rejected under recorded decisions. Not clean: 7 new findings. Cap reached: the initiative is split before its docs merge, at the maintainer's choice, after this round's fixes land.
+
+Diminishing-returns advisory: signals recurrence (the outbox dispatch surface that R2-04, R2-05 and the round-2 escalations fixed draws R3-01, R3-02, R3-03, R3-05 and R3-06) and bounded edge cases (each low finding names the safeguard that bounds it). Option taken: per the round-2 advisory, the bounded lows are fixed where the fix is a document change, without reopening any decision, and the one realistic high-impact finding is fixed at the source. The maintainer chose to record this round, fix it, and then split the initiative, because this is round 3 and the cap is reached.
 
 ## Findings
 
@@ -79,7 +85,7 @@ Diminishing-returns advisory: signals recurrence (the send-outside-a-Unit-of-Wor
 | R2-02 | 2 | confirm | medium | fixed | D10 covers a host's own IMaxReceivesExceededAction and its supported route, the Failure-modes sentence is narrowed to dispatch-time sends, and a README note and a verification row are added. |
 | R2-03 | 2 | confirm | medium | fixed | The startup check refuses a RoutingSlipBehavior registered before the reliability behaviours, with a verification row; the single-context counterpart is noted under #560. |
 | R2-04 | 2 | confirm | medium | fixed | In multi-context mode the forwarding router and outbox refuse a send with no open Unit of Work in their own scope, whatever the context count. ADR-0047 is amended. |
-| R2-05 | 2 | confirm | medium | fixed | UnitOfWork<TContext> restores the TransactionContext entries in its finally, the delivery-scope dispatcher effect is documented, and verification rows are added for both. |
+| R2-05 | 2 | confirm | medium | fixed | UnitOfWork<TContext> restores only the IPersistanceTransaction entry it overwrote and sets "CurrentTransactionId" to its own transaction id; the delivery-scope dispatcher effect is documented, with verification rows. |
 | R2-06 | 2 | confirm | medium | fixed | The binding methods share the existing Core bodies including the ServiceBusReceiverRegistry call, the maxConcurrentCalls variant is stated, and a session-receiver row is added. |
 | R2-07 | 2 | confirm | low | fixed | A shared `:memory:` SqliteConnection instance is refused, with a fact. |
 | R2-08 | 2 | confirm | low | fixed | Started receiving paths are compared case-insensitively, with a verification case. |
@@ -87,6 +93,13 @@ Diminishing-returns advisory: signals recurrence (the send-outside-a-Unit-of-Wor
 | R2-10 | 2 | confirm | low | fixed | Multi-context glossary sentences follow the pin lists, are marked decided and not yet pinned, and carry corrected citations. |
 | R2-11 | 2 | confirm | low | fixed | Exempted-command staging and event-handler refusal are qualified. |
 | R2-12 | 2 | confirm | low | fixed | The ADR-0006 amendment is dated and conditional, the text says "binding methods", and the PRD criterion excludes the Error Queue forward. |
+| R3-01 | 3 | confirm | high | fixed | Pre-commit publish by a same-scope nested command is named under Outbox dispatch and fixed at the source: only the Unit of Work that began the transaction has its batch processed, after commit, with a fact for a caller failure. Inherited defect tracked as #561. |
+| R3-02 | 3 | confirm | low | fixed | The finally uses the transaction id captured at begin or adopt. |
+| R3-03 | 3 | confirm | low | fixed | The IPersistanceTransaction put-back is pinned by a fact or dropped, and the id lag is stated. |
+| R3-04 | 3 | confirm | low | fixed | R2-05's Note and the veto list now state the landed restore rule. |
+| R3-05 | 3 | confirm | low | fixed | The post-commit throw from GetUnprocessedBatch and single-context IUnitOfWork outside a handler are named under Outbox dispatch and Failure modes. |
+| R3-06 | 3 | confirm | low | fixed | Verification row 240 is corrected, and a fact drives a failed or cancelled publish through OutboxProcessingBehavior after commit. |
+| R3-07 | 3 | confirm | low | fixed | The PRD and the CHANGELOG note state the batch stamp's single-context effect. |
 
 ## Decisions taken, listed for veto
 
@@ -99,11 +112,18 @@ Diminishing-returns advisory: signals recurrence (the send-outside-a-Unit-of-Wor
 - Routing slip (round-1 fix run): the next-step send is staged in the command's own outbox when the routing slip runs inside reliability, and a routing slip registered before the reliability behaviours is refused at startup (R2-03). Strong recommendation. Touches: none.
 - Ports follow only a transaction opened in their own DI scope; another scope's open transaction counts only toward the Cross-Context Dispatch refusal (round-1 fix run). Strong recommendation. Touches: none.
 - R2-04: in multi-context mode the forwarding router and outbox refuse with no open Unit of Work whatever the context count; the one-context shortcut stays for IUnitOfWork only. Strong recommendation. Touches: an ADR amendment (ADR-0047, proposed).
-- R2-05: UnitOfWork<TContext> restores the TransactionContext entries it overwrote. Strong recommendation. Touches: none. It also changes single-context behaviour for nested scopes, which is in scope as a fix.
+- R2-05, as landed in the round-2 fix run: UnitOfWork<TContext> restores only the IPersistanceTransaction entry it overwrote and sets "CurrentTransactionId" to its own captured transaction id. Strong recommendation. Touches: none; it also changes single-context behaviour for nested scopes, which is in scope as a fix.
 - Round-2 diminishing-returns option: accept bounded edge cases as recorded residuals in round 3. Recommendation. Touches: none.
 - Nested same-context handler sends (round-2 fix run, local review): the relational outbox stamps each row with the id of the transaction its own context holds open, not the id read from the shared TransactionContext entry, so a nested handler's context sends staged in the caller's outbox carry the caller's batch id. Strong recommendation. Touches: an ADR amendment (ADR-0047, proposed). It also changes single-context behaviour for nested scopes, which is in scope as a fix. The D8 and R1-14 decision is unchanged; who publishes rows committed through IUnitOfWork<TContext> outside a handler is stated in the solution design's Outbox dispatch bullet.
 - Outbox dispatch (round-2 fix run, remediation of local review): who publishes a committed outbox row, and when the polling processor is needed, is stated once, in the solution design's Outbox dispatch bullet; the PRD, ADR-0047 and the design elsewhere state no such promise. This narrows the stamp decision above to its batch-id invariant, chosen over patching each statement. Strong recommendation. Touches: an ADR amendment (ADR-0047, proposed).
+- Round-2 fix run: each outbox row is stamped with the id of the transaction its own context holds open, so the caller's outbox behaviour dispatches a nested same-context handler's sends. Strong recommendation. Touches: none.
+- Round-2 fix run: rows committed through IUnitOfWork<TContext> outside a handler are dispatched only by the enabled poller, and who publishes a committed row is stated once. Strong recommendation. Touches: none.
+- Round-2 fix run: each Azure Service Bus binding method has a per-subscription concurrency sibling. Recommendation. Touches: none.
+- R3-01: only the Unit of Work that began the transaction has its outbox batch processed, after its commit. Strong recommendation. Touches: none; it changes today's single-context behaviour for in-process nested commands (#561).
+- R3-01 mechanism (round-3 fix run): OutboxProcessor.ProcessBatch makes no attempt while its store reports an open transaction, chosen over an adopting Unit of Work clearing "CurrentTransactionId". Strong recommendation. Touches: none; it changes the core OutboxProcessor for hosts whose store reports an open transaction (#561).
+- R3-03 (round-3 fix run): the IPersistanceTransaction put-back is kept, pinned by a fact, with the id lag stated, because dropping it would reopen R2-05. Strong recommendation. Touches: none.
 
 ## Decisions asked
 
-- None this round.
+- Round 3, cap reached: record round 3, fix it, then split the initiative, or raise the cap, or split now. Maintainer's answer: A (record round 3, fix everything, then split).
+- Round 2, cap: the maintainer authorized a 4th round; not possible, because the engines enforce the 3-round cap.
