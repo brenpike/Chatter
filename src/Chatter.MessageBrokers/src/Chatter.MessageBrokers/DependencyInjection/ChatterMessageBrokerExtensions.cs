@@ -16,8 +16,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -37,6 +41,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="builder">A <see cref="IChatterBuilder"/> used for registration and setup</param>
         /// <param name="markerTypesForRequiredAssemblies">Marker types whose parent assemblies will be used to find <see cref="IBrokeredMessageReceiver{TMessage}"/> for registration.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddMessageBrokers(this IChatterBuilder builder, params Type[] markerTypesForRequiredAssemblies)
             => AddMessageBrokers(builder, null, markerTypesForRequiredAssemblies);
 
@@ -47,6 +53,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="messageBrokerOptionsBuilder">A delegate that uses a <see cref="MessageBrokerOptionsBuilder"/> to construct <see cref="MessageBrokerOptions"/></param>
         /// <param name="markerTypesForRequiredAssemblies">Marker types whose parent assemblies will be used to find <see cref="IBrokeredMessageReceiver{TMessage}"/> for registration. Will override any assemblies located via <see cref="AssemblySourceFilter"/> created during Chatter cqrs configuration.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddMessageBrokers(this IChatterBuilder builder, Action<MessageBrokerOptionsBuilder> messageBrokerOptionsBuilder = null, params Type[] markerTypesForRequiredAssemblies)
             => AddMessageBrokers(builder, messageBrokerOptionsBuilder, b => b.WithMarkerTypes(markerTypesForRequiredAssemblies));
 
@@ -57,6 +65,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="messageBrokerOptionsBuilder">A delegate that uses a <see cref="MessageBrokerOptionsBuilder"/> to construct <see cref="MessageBrokerOptions"/></param>
         /// <param name="receiverAssemblies">Assemblies that will be used to find <see cref="IBrokeredMessageReceiver{TMessage}"/> for registration. Will override any assemblies located via <see cref="AssemblySourceFilter"/> created during Chatter cqrs configuration.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddMessageBrokers(this IChatterBuilder builder, Action<MessageBrokerOptionsBuilder> messageBrokerOptionsBuilder = null, params Assembly[] receiverAssemblies)
             => AddMessageBrokers(builder, messageBrokerOptionsBuilder, b => b.WithExplicitAssemblies(receiverAssemblies));
 
@@ -67,6 +77,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="receiverNamespaceSelector">A namespace selector used to find assemblies containing types with matching namespaces or assemblies with matching FullName. Supports '*' and '?' wildcard values. Matching assemblies used to find <see cref="IBrokeredMessageReceiver{TMessage}"/> for registration. Will override any assemblies located via <see cref="AssemblySourceFilter"/> created during Chatter cqrs configuration.</param>
         /// <param name="messageBrokerOptionsBuilder">A delegate that uses a <see cref="MessageBrokerOptionsBuilder"/> to construct <see cref="MessageBrokerOptions"/></param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddMessageBrokers(this IChatterBuilder builder, string receiverNamespaceSelector, Action<MessageBrokerOptionsBuilder> messageBrokerOptionsBuilder = null)
             => AddMessageBrokers(builder, messageBrokerOptionsBuilder, b => b.WithNamespaceSelector(receiverNamespaceSelector));
 
@@ -77,6 +89,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="receiverHandlerSourceBuilder">An optional builder used to define an <see cref="AssemblySourceFilter"/>. Assemblies will be used to find <see cref="IBrokeredMessageReceiver{TMessage}"/> for registration. Will override any assemblies located via <see cref="AssemblySourceFilter"/> created during Chatter cqrs configuration.</param>
         /// <param name="optionsBuilder">A delegate that uses a <see cref="MessageBrokerOptionsBuilder"/> to construct <see cref="MessageBrokerOptions"/></param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("Scans assemblies via reflection to find and register receivers for BrokeredMessageAttribute-decorated types. Use AddMessageBrokersWithExplicitReceivers with AddReceiver<TMessage> for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddMessageBrokers(this IChatterBuilder builder, Action<MessageBrokerOptionsBuilder> optionsBuilder = null, Action<AssemblySourceFilterBuilder> receiverHandlerSourceBuilder = null)
         {
             var filter = builder.AssemblySourceFilter;
@@ -88,6 +102,26 @@ namespace Microsoft.Extensions.DependencyInjection
             }
             var assemblies = filter.Apply();
 
+            builder.AddCoreMessageBrokerServices(optionsBuilder);
+
+            builder.AddAllReceivers(assemblies);
+
+            return builder;
+        }
+
+        /// <summary>
+        /// Adds Chatter message broker capabilities without scanning assemblies for receivers. Receivers must be
+        /// registered explicitly via <see cref="AddReceiver{TMessage}(IServiceCollection, string, string, string, string, TransactionMode?, string, string, int)"/>
+        /// or its <see cref="MessageBrokerOptionsBuilder"/> overload.
+        /// </summary>
+        /// <param name="builder">A <see cref="IChatterBuilder"/> used for registration and setup</param>
+        /// <param name="optionsBuilder">A delegate that uses a <see cref="MessageBrokerOptionsBuilder"/> to construct <see cref="MessageBrokerOptions"/></param>
+        /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        public static IChatterBuilder AddMessageBrokersWithExplicitReceivers(this IChatterBuilder builder, Action<MessageBrokerOptionsBuilder> optionsBuilder = null)
+            => builder.AddCoreMessageBrokerServices(optionsBuilder);
+
+        internal static IChatterBuilder AddCoreMessageBrokerServices(this IChatterBuilder builder, Action<MessageBrokerOptionsBuilder> optionsBuilder)
+        {
             var messageBrokerOptionsBuilder = builder.Services.AddMessageBrokerOptions(builder.Configuration);
             optionsBuilder?.Invoke(messageBrokerOptionsBuilder);
             MessageBrokerOptions options = messageBrokerOptionsBuilder.Build();
@@ -147,12 +181,32 @@ namespace Microsoft.Extensions.DependencyInjection
                 builder.Services.AddIfNotRegistered<IRouteBrokeredMessages, BrokeredMessageRouter>(ServiceLifetime.Scoped);
             }
 
-            builder.AddAllReceivers(assemblies);
-
             builder.Services.AddSingleton<IBodyConverterFactory, BodyConverterFactory>();
             builder.Services.AddSingleton<IBrokeredMessageBodyConverter, TextPlainBodyConverter>();
             builder.Services.AddSingleton<IBrokeredMessageBodyConverter, JsonBodyConverter>();
 
+            // Under Native AOT a body type is serializable only when a consumer-added JsonSerializerContext declares
+            // it, so a host that never called WithAotJsonSerialization fails at start rather than on first delivery.
+            if (!JsonSerializer.IsReflectionEnabledByDefault)
+            {
+                builder.Services.AddHostedService<AotJsonSerializationStartupGuard>();
+            }
+
+            return builder;
+        }
+
+        /// <summary>
+        /// Adds the source-generated type metadata in <paramref name="consumerJsonContext"/> to Chatter's serializer,
+        /// for use when reflection-based serialization is disabled, as it is under Native AOT. Declare every message
+        /// body type the host sends or receives on that context. With reflection enabled the call has no effect on
+        /// serialization.
+        /// </summary>
+        /// <param name="builder">A <see cref="IChatterBuilder"/> used for registration and setup</param>
+        /// <param name="consumerJsonContext">A source-generated <see cref="JsonSerializerContext"/> covering the host's message body types.</param>
+        /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        public static IChatterBuilder WithAotJsonSerialization(this IChatterBuilder builder, JsonSerializerContext consumerJsonContext)
+        {
+            ChatterJson.AddTypeInfoResolver(consumerJsonContext);
             return builder;
         }
 
@@ -184,6 +238,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// Finds all class in all assemblies within the current app domain that are decorated with <see cref="BrokeredMessageAttribute"/> and have a non-null <see cref="BrokeredMessageAttribute.ReceiverName"/>.
         /// </summary>
         /// <returns>A read only list of classes that are decorated with <see cref="BrokeredMessageAttribute"/> and implement <see cref="IMessage"/>.</returns>
+        [RequiresUnreferencedCode("Scans assemblies for types decorated with BrokeredMessageAttribute.")]
         private static IReadOnlyList<Type> FindBrokeredMessagesWithReceiversInAssembliesByType(IEnumerable<Assembly> assemblies)
             => assemblies.SelectMany(assemblies => assemblies.GetTypes()
                          .Where(type => type.GetInterfaces()
@@ -192,7 +247,7 @@ namespace Microsoft.Extensions.DependencyInjection
                          .Where(type => type.TryGetBrokeredMessageAttribute()?.ReceiverName != null)
                     ).ToList();
 
-        public static MessageBrokerOptionsBuilder AddReceiver<TMessage>(this MessageBrokerOptionsBuilder builder,
+        public static MessageBrokerOptionsBuilder AddReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this MessageBrokerOptionsBuilder builder,
                                                                         string receiverPath,
                                                                         string errorQueuePath = null,
                                                                         string description = null,
@@ -212,6 +267,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// </summary>
         /// <param name="builder">The singleton <see cref="ChatterBuilder"/> instance used for registration.</param>
         /// <returns>The singleton <see cref="IChatterBuilder"/> instance.</returns>
+        [RequiresUnreferencedCode("Scans assemblies for BrokeredMessageAttribute-decorated types and registers their receivers via reflection. Use AddReceiver<TMessage> for an AOT-safe, explicit alternative, or call Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll(services) for an AOT-safe, source-generated one — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
+        [RequiresDynamicCode("Scans assemblies for BrokeredMessageAttribute-decorated types and registers their receivers via reflection. Use AddReceiver<TMessage> for an AOT-safe, explicit alternative, or call Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll(services) for an AOT-safe, source-generated one — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
         private static IChatterBuilder AddAllReceivers(this IChatterBuilder builder, IEnumerable<Assembly> assemblies)
         {
             var messages = FindBrokeredMessagesWithReceiversInAssembliesByType(assemblies);
@@ -222,7 +279,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return builder;
         }
 
-        public static IServiceCollection AddReceiver<TMessage>(this IServiceCollection services,
+        public static IServiceCollection AddReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this IServiceCollection services,
                                                                string receiverPath,
                                                                string errorQueuePath = null,
                                                                string description = null,
@@ -257,6 +314,8 @@ namespace Microsoft.Extensions.DependencyInjection
             return services;
         }
 
+        [RequiresUnreferencedCode("Registers the receiver's implementation types via reflection. Use the AddReceiver<TMessage> overload for an AOT-safe, closed-generic alternative.")]
+        [RequiresDynamicCode("Registers the receiver's implementation types via reflection. Use the AddReceiver<TMessage> overload for an AOT-safe, closed-generic alternative.")]
         private static void AddReceiverImpl(this IServiceCollection services, ReceiverOptions options, Type closedBrokeredMessageReceiverInterface, Type closedConcreteBrokeredMessageReceiver, Type closedConcreteReceiverBackgroundService)
         {
             // Retain the LIVE options instance — the SAME one captured into the hosted-service closure below —
@@ -294,6 +353,8 @@ namespace Microsoft.Extensions.DependencyInjection
             return registry;
         }
 
+        [RequiresUnreferencedCode("Resolves the receiver's implementation types via reflection. Use the AddReceiver<TMessage> overload for an AOT-safe, closed-generic alternative.")]
+        [RequiresDynamicCode("Resolves the receiver's implementation types via MakeGenericType. Use the AddReceiver<TMessage> overload for an AOT-safe, closed-generic alternative.")]
         private static void AddReceiverImpl(this IServiceCollection services, Type messageTypeToReceive, ReceiverOptions options)
         {
             var closedBrokeredMessageReceiverInterface = typeof(IBrokeredMessageReceiver<>).MakeGenericType(messageTypeToReceive);
@@ -302,15 +363,31 @@ namespace Microsoft.Extensions.DependencyInjection
             services.AddReceiverImpl(options, closedBrokeredMessageReceiverInterface, closedConcreteBrokeredMessageReceiver, closedConcreteReceiverBackgroundService);
         }
 
-        private static void AddReceiverImpl<TMessage>(this IServiceCollection services, ReceiverOptions options)
+        // The closed-generic twin of the Type-based AddReceiverImpl: same registrations, no runtime type construction.
+        private static void AddReceiverImpl<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this IServiceCollection services, ReceiverOptions options)
             where TMessage : class, IMessage
         {
-            var closedBrokeredMessageReceiverInterface = typeof(IBrokeredMessageReceiver<TMessage>);
-            var closedConcreteBrokeredMessageReceiver = typeof(BrokeredMessageReceiver<TMessage>);
-            var closedConcreteReceiverBackgroundService = typeof(BrokeredMessageReceiverBackgroundService<TMessage>);
-            services.AddReceiverImpl(options, closedBrokeredMessageReceiverInterface, closedConcreteBrokeredMessageReceiver, closedConcreteReceiverBackgroundService);
+            GetOrAddDiscoveredReceiverRegistry(services).Register(options);
+
+            services.AddScoped<IBrokeredMessageReceiver<TMessage>, BrokeredMessageReceiver<TMessage>>();
+            // INVARIANT: opens no scope, as the Type-based AddReceiverImpl above. No test pins it for this overload.
+            services.AddSingleton<IHostedService>(sp =>
+                new BrokeredMessageReceiverBackgroundService<TMessage>(options, sp.GetRequiredService<IServiceScopeFactory>()));
         }
 
+        // AOT-safe, attribute-driven registration seam: AddReceiver<TMessage>(string,...) guards against
+        // TMessage carrying BrokeredMessageAttribute (to catch an accidental double-registration on the
+        // manual path), so it cannot be used here. This overload is for a caller that already has the
+        // options — a BrokeredMessageAttribute's values resolved at compile time by
+        // Chatter.SourceGenerators, or supplied directly — and intentionally bypasses that guard.
+        public static IServiceCollection AddReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this IServiceCollection services, ReceiverOptions options)
+            where TMessage : class, IMessage
+        {
+            services.AddReceiverImpl<TMessage>(options);
+            return services;
+        }
+
+        [RequiresUnreferencedCode("Calls Type.GetInterfaces() on types discovered via assembly scan.")]
         private static IEnumerable<(ReceiverOptions, Type)> GetAllReceiverTypes(IReadOnlyList<Type> messages)
         {
             foreach (var messageType in messages)

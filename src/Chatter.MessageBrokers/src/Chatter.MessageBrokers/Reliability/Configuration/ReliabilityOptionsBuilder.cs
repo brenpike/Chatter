@@ -197,7 +197,7 @@ namespace Chatter.MessageBrokers.Reliability.Configuration
                 // ReliabilityOptions is internal set, so the binder skips all of them unless BindNonPublicProperties is
                 // on; replacing the instance would additionally discard the defaults assigned above. Keys the section
                 // omits therefore keep their fluent default.
-                _reliabilityOptionsSection.Bind(reliabilityOptions, o => o.BindNonPublicProperties = true);
+                ConfigurationBinding.Bind(_reliabilityOptionsSection, reliabilityOptions, bindNonPublicProperties: true);
             }
 
             return reliabilityOptions;

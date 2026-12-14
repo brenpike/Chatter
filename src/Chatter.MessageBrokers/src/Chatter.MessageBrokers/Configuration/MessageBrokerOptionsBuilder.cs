@@ -107,7 +107,7 @@ namespace Chatter.MessageBrokers.Configuration
                 // MessageBrokerOptions is internal set, so the binder skips all of them unless BindNonPublicProperties
                 // is on; replacing the instance would additionally discard the defaults assigned above - which is how
                 // TransactionMode degraded from ReceiveOnly to None. Keys the section omits keep their fluent default.
-                _messageBrokerOptionsSection.Bind(messageBrokerOptions, o => o.BindNonPublicProperties = true);
+                ConfigurationBinding.Bind(_messageBrokerOptionsSection, messageBrokerOptions, bindNonPublicProperties: true);
             }
 
             return messageBrokerOptions;

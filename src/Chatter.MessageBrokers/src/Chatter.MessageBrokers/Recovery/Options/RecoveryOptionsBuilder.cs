@@ -221,7 +221,7 @@ namespace Chatter.MessageBrokers.Recovery.Options
                 // RecoveryOptions is internal set, so the binder skips all of them unless BindNonPublicProperties is
                 // on; replacing the instance would additionally discard the defaults assigned above. Keys the section
                 // omits therefore keep their fluent default.
-                _recoveryOptionsSection.Bind(recoveryOptions, o => o.BindNonPublicProperties = true);
+                ConfigurationBinding.Bind(_recoveryOptionsSection, recoveryOptions, bindNonPublicProperties: true);
             }
 
             return recoveryOptions;

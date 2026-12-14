@@ -197,7 +197,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     descriptor.ServiceType == typeof(ICommandBehavior<>)
                     && descriptor.ImplementationType == typeof(DocumentTierBatchLifecycleBehavior<>)))
             {
-                pipelineBuilder.WithBehavior(typeof(DocumentTierBatchLifecycleBehavior<>));
+                pipelineBuilder.Services.AddOpenGenericCommandBehavior(typeof(DocumentTierBatchLifecycleBehavior<>));
             }
 
             // The #222 change-feed outbox relay host runs ONCE per app: it enumerates the registry and runs one

@@ -152,7 +152,7 @@ namespace Chatter.MessageBrokers.Recovery.CircuitBreaker
                 // CircuitBreakerOptions is internal set, so the binder skips all of them unless
                 // BindNonPublicProperties is on; replacing the instance would additionally discard the defaults
                 // assigned above. Keys the section omits therefore keep their fluent default.
-                _circuitBreakerOptionsSection.Bind(circuitBreakerOptions, o => o.BindNonPublicProperties = true);
+                ConfigurationBinding.Bind(_circuitBreakerOptionsSection, circuitBreakerOptions, bindNonPublicProperties: true);
             }
 
             return circuitBreakerOptions;

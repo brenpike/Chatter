@@ -15,6 +15,7 @@ using Chatter.MessageBrokers.Recovery.CircuitBreaker;
 using Chatter.MessageBrokers.Recovery.Retry;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using ServiceBusClient = Azure.Messaging.ServiceBus.ServiceBusClient;
 using ServiceBusClientOptions = Azure.Messaging.ServiceBus.ServiceBusClientOptions;
@@ -182,7 +183,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return new ServiceBusClient(fullyQualifiedNamespace, options.TokenCredential, clientOptions);
         }
 
-        public static ServiceBusOptionsBuilder AddTopicSubscription<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddTopicSubscription<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                               string topicName,
                                                                               string subscriptionName,
                                                                               string errorQueuePath = null,
@@ -214,7 +215,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // It sits IMMEDIATELY AFTER the required path parameters rather than last so the parameters that follow
         // keep their defaults (C# forbids an optional parameter AHEAD of a required one, which is what a trailing
         // position would force): stating just this one knob costs one argument, not four placeholders.
-        public static ServiceBusOptionsBuilder AddTopicSubscription<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddTopicSubscription<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                               string topicName,
                                                                               string subscriptionName,
                                                                               int maxConcurrentCalls,
@@ -231,7 +232,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // NULLABLE — null means "stated nothing, inherit the global" — which is the shape the registry lookup and
         // the below-1 guard speak; only the PUBLIC per-receiver overload narrows it to a non-nullable int, and
         // purely to keep overload resolution unambiguous.
-        private static ServiceBusOptionsBuilder AddTopicSubscriptionCore<TMessage>(ServiceBusOptionsBuilder builder,
+        private static ServiceBusOptionsBuilder AddTopicSubscriptionCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(ServiceBusOptionsBuilder builder,
                                                                                    string topicName,
                                                                                    string subscriptionName,
                                                                                    int? maxConcurrentCalls,
@@ -251,7 +252,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return builder;
         }
 
-        public static ServiceBusOptionsBuilder AddQueueReceiver<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddQueueReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                           string queueName,
                                                                           string errorQueuePath = null,
                                                                           string description = null,
@@ -266,7 +267,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // queue receiver may process at once; omitting it (the overload above) inherits the global
         // ServiceBusOptions.MaxConcurrentCalls. See AddTopicSubscription for why this parameter is REQUIRED,
         // NON-NULLABLE and not trailing.
-        public static ServiceBusOptionsBuilder AddQueueReceiver<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddQueueReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                           string queueName,
                                                                           int maxConcurrentCalls,
                                                                           string errorQueuePath = null,
@@ -280,7 +281,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
         // The single registration body behind both AddQueueReceiver overloads; nullable maxConcurrentCalls for
         // the same reason as AddTopicSubscriptionCore.
-        private static ServiceBusOptionsBuilder AddQueueReceiverCore<TMessage>(ServiceBusOptionsBuilder builder,
+        private static ServiceBusOptionsBuilder AddQueueReceiverCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(ServiceBusOptionsBuilder builder,
                                                                                string queueName,
                                                                                int? maxConcurrentCalls,
                                                                                string errorQueuePath,
@@ -300,7 +301,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // Session-mode sibling of AddTopicSubscription: registers a session-enabled topic subscription. Mirrors
         // AddTopicSubscription exactly, marking the receiver session-mode in the registry (RequiresSession=true)
         // so ServiceBusReceiver.CreateProductionReceiver selects the session adapter for the topic.
-        public static ServiceBusOptionsBuilder AddSessionTopicSubscription<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddSessionTopicSubscription<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                                      string topicName,
                                                                                      string subscriptionName,
                                                                                      string errorQueuePath = null,
@@ -317,7 +318,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // message at a time; omitting it (the overload above) inherits the global
         // ServiceBusOptions.MaxConcurrentCalls. See AddTopicSubscription for why this parameter is REQUIRED,
         // NON-NULLABLE and not trailing.
-        public static ServiceBusOptionsBuilder AddSessionTopicSubscription<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddSessionTopicSubscription<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                                      string topicName,
                                                                                      string subscriptionName,
                                                                                      int maxConcurrentCalls,
@@ -332,7 +333,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
         // The single registration body behind both AddSessionTopicSubscription overloads; nullable
         // maxConcurrentCalls for the same reason as AddTopicSubscriptionCore.
-        private static ServiceBusOptionsBuilder AddSessionTopicSubscriptionCore<TMessage>(ServiceBusOptionsBuilder builder,
+        private static ServiceBusOptionsBuilder AddSessionTopicSubscriptionCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(ServiceBusOptionsBuilder builder,
                                                                                           string topicName,
                                                                                           string subscriptionName,
                                                                                           int? maxConcurrentCalls,
@@ -355,7 +356,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // Session-mode sibling of AddQueueReceiver: registers a session-enabled queue receiver. Mirrors
         // AddQueueReceiver exactly, marking the receiver session-mode in the registry (RequiresSession=true) so
         // ServiceBusReceiver.CreateProductionReceiver selects the session adapter for the queue.
-        public static ServiceBusOptionsBuilder AddSessionQueueReceiver<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddSessionQueueReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                                  string queueName,
                                                                                  string errorQueuePath = null,
                                                                                  string description = null,
@@ -370,7 +371,7 @@ namespace Microsoft.Extensions.DependencyInjection
         // many SESSIONS this receiver holds at once (ADR-0014) — each held session is still served one message at
         // a time; omitting it (the overload above) inherits the global ServiceBusOptions.MaxConcurrentCalls. See
         // AddTopicSubscription for why this parameter is REQUIRED, NON-NULLABLE and not trailing.
-        public static ServiceBusOptionsBuilder AddSessionQueueReceiver<TMessage>(this ServiceBusOptionsBuilder builder,
+        public static ServiceBusOptionsBuilder AddSessionQueueReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this ServiceBusOptionsBuilder builder,
                                                                                  string queueName,
                                                                                  int maxConcurrentCalls,
                                                                                  string errorQueuePath = null,
@@ -384,7 +385,7 @@ namespace Microsoft.Extensions.DependencyInjection
 
         // The single registration body behind both AddSessionQueueReceiver overloads; nullable maxConcurrentCalls
         // for the same reason as AddTopicSubscriptionCore.
-        private static ServiceBusOptionsBuilder AddSessionQueueReceiverCore<TMessage>(ServiceBusOptionsBuilder builder,
+        private static ServiceBusOptionsBuilder AddSessionQueueReceiverCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(ServiceBusOptionsBuilder builder,
                                                                                       string queueName,
                                                                                       int? maxConcurrentCalls,
                                                                                       string errorQueuePath,

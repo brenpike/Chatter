@@ -87,7 +87,7 @@ namespace Chatter.MessageBrokers.Reliability
             var outboxMessage = new OutboxMessage
             {
                 MessageId = outboundBrokeredMessage.MessageId,
-                MessageContext = System.Text.Json.JsonSerializer.Serialize(outboundBrokeredMessage.MessageContext, ChatterJson.Options),
+                MessageContext = ChatterJson.Serialize(outboundBrokeredMessage.MessageContext),
                 Destination = outboundBrokeredMessage.Destination,
                 MessageBody = outboundBrokeredMessage.Stringify(),
                 MessageContentType = outboundBrokeredMessage.ContentType,
