@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Scrutor;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 
@@ -11,6 +12,8 @@ namespace Chatter.CQRS.DependencyInjection
 {
     public static class ServiceCollectionExtensions
     {
+        [RequiresUnreferencedCode("Reflects over behaviorType's implemented interfaces and, for an open generic behavior, scans its assembly via Scrutor to find and register implementations. Use AddCommandBehavior<TCommand, TCommandBehavior> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("For a closed generic behavior type, resolves the closed ICommandBehavior<> interface via Type.MakeGenericType. Use AddCommandBehavior<TCommand, TCommandBehavior> for an AOT-safe, explicit alternative.")]
         public static IServiceCollection AddPipelineBehavior(this IServiceCollection services, Type behaviorType)
         {
             _ = behaviorType ?? throw new ArgumentNullException(nameof(behaviorType), "Cannot add null behavior type to command pipeline.");
@@ -82,6 +85,41 @@ namespace Chatter.CQRS.DependencyInjection
             return services;
         }
 
+        /// <summary>
+        /// Registers an open-generic <see cref="ICommandBehavior{TMessage}"/> for every Command without scanning, so it
+        /// is safe under Native AOT. Any registration of the same implementation type is replaced and the new one is
+        /// appended, so the behavior moves to the innermost position, as <see cref="RegisterBehaviorForAllCommands"/>
+        /// does. Unlike that method it registers <paramref name="openGenericBehaviorType"/> only, not classes in its
+        /// assembly that derive from it. Under Native AOT the Commands must be reference types.
+        /// </summary>
+        public static IServiceCollection AddOpenGenericCommandBehavior(this IServiceCollection services,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces)] Type openGenericBehaviorType)
+        {
+            _ = openGenericBehaviorType ?? throw new ArgumentNullException(nameof(openGenericBehaviorType), "A non-null command behavior type is required");
+
+            if (!openGenericBehaviorType.IsGenericTypeDefinition)
+            {
+                throw new ArgumentException($"An open generic behavior type is required, but a closed generic was supplied: '{openGenericBehaviorType.Name}'", nameof(openGenericBehaviorType));
+            }
+
+            if (!openGenericBehaviorType.GetInterfaces().Any(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(ICommandBehavior<>)))
+            {
+                throw new ArgumentException($"Generic type definition must be {typeof(ICommandBehavior<>).Name}", nameof(openGenericBehaviorType));
+            }
+
+            for (var i = services.Count - 1; i >= 0; i--)
+            {
+                if (services[i].ImplementationType == openGenericBehaviorType)
+                {
+                    services.RemoveAt(i);
+                }
+            }
+
+            services.AddTransient(typeof(ICommandBehavior<>), openGenericBehaviorType);
+            return services;
+        }
+
+        [RequiresUnreferencedCode("Reflects over openGenericBehaviorType's implemented interfaces and scans its assembly via Scrutor to find and register implementations. Mark the open-generic behavior type with [RegisterForAllCommands] and call Chatter.CQRS.SourceGenerated.GeneratedAllCommandsBehaviorRegistration.RegisterAll(services) for an AOT-safe, source-generated alternative — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
         public static IServiceCollection RegisterBehaviorForAllCommands(this IServiceCollection services, Type openGenericBehaviorType)
         {
             _ = openGenericBehaviorType ?? throw new ArgumentNullException(nameof(openGenericBehaviorType), "A non-null command behavior type is required");
@@ -145,6 +183,7 @@ namespace Chatter.CQRS.DependencyInjection
             return services;
         }
 
+        [RequiresUnreferencedCode("Reflects over behaviorType's implemented interfaces.")]
         private static IEnumerable<Type> GetCommandBehaviorServiceTypes(Type behaviorType)
             => behaviorType.GetImplementedInterfacesThatMatchOpenGenericType(typeof(ICommandBehavior<>))
                 .Where(commandBehaviorInterface => !behaviorType.IsGenericType
@@ -153,6 +192,8 @@ namespace Chatter.CQRS.DependencyInjection
                     ? commandBehaviorInterface.GetGenericTypeDefinition()
                     : commandBehaviorInterface);
 
+        [RequiresUnreferencedCode("Reflects over closedGenericBehaviorType's implemented interfaces to locate its ICommandBehavior<> closure. Use AddCommandBehavior<TCommand, TCommandBehavior> for an AOT-safe, explicit alternative.")]
+        [RequiresDynamicCode("Resolves the closed ICommandBehavior<> interface via Type.MakeGenericType. Use AddCommandBehavior<TCommand, TCommandBehavior> for an AOT-safe, explicit alternative.")]
         public static IServiceCollection RegisterBehaviorForCommand(this IServiceCollection services, Type closedGenericBehaviorType)
         {
             var commandBehaviorType = typeof(ICommandBehavior<>);
@@ -177,7 +218,7 @@ namespace Chatter.CQRS.DependencyInjection
             return services;
         }
 
-        public static IServiceCollection Replace<TService, TImplementation>(this IServiceCollection services, ServiceLifetime lifetime)
+        public static IServiceCollection Replace<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceCollection services, ServiceLifetime lifetime)
             where TService : class
             where TImplementation : class, TService
         {
@@ -204,7 +245,7 @@ namespace Chatter.CQRS.DependencyInjection
             return services;
         }
 
-        public static IServiceCollection AddIfNotRegistered<TService, TImplementation>(this IServiceCollection services, ServiceLifetime lifetime)
+        public static IServiceCollection AddIfNotRegistered<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceCollection services, ServiceLifetime lifetime)
             where TService : class
             where TImplementation : class, TService
         {
@@ -233,7 +274,7 @@ namespace Chatter.CQRS.DependencyInjection
             return services;
         }
 
-        public static IServiceCollection AddIfNotRegistered<TService>(this IServiceCollection services, ServiceLifetime lifetime)
+        public static IServiceCollection AddIfNotRegistered<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>(this IServiceCollection services, ServiceLifetime lifetime)
             where TService : class
             => services.AddIfNotRegistered<TService, TService>(lifetime);
     }
