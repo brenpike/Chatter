@@ -27,16 +27,16 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 4. As a host developer, I want to exempt commands from reliability in the registration, so that commands needing none can run.
 5. As a handler author, I want an injected `IUnitOfWork`, inbox or outbox to follow the running command's context, so that existing handlers work unchanged.
 6. As a developer writing an endpoint or a background job, I want a Context-Typed Unit of Work, so that I can send through a chosen module's outbox outside any handler.
-7. As a host developer, I want an in-process dispatch to another module's command refused, so that two databases never half-commit.
+7. As a host developer, I want an in-process dispatch to another module's command refused, so that each command runs against one module's database and modules exchange such work as messages through the outbox.
 8. As an operator, I want each module's outbox drained and purged on its own, with the existing drain claim arbitration per context, so that each drain claims a row inside its own context's transaction before it publishes it (ADR-0035).
-9. As a host developer, I want a delivery whose handlers dispatch one command into each of two modules to be deduplicated in each module's own inbox, so that a retry re-runs neither module's command.
+9. As a host developer, I want a delivery whose handlers dispatch one command into each of two modules to gate each module's command in that module's own inbox.
 10. As an existing user with one `DbContext`, I want no change in behaviour or schema, so that upgrading is safe.
 11. As a module owner, I want to move a module to its own host later without changing its messaging.
 
 ## Acceptance Criteria
 
 - Two contexts, A and B, registered in one host: a command mapped to A commits its writes, inbox marker and outbox rows in A's database only, and the same holds for B.
-- A redelivered command mapped to B is deduplicated by B's inbox and never looked up in A's.
+- A command mapped to B is claimed in B's inbox and never looked up in A's.
 - Rows staged in A's and B's outboxes are drained per context, with the drain claim arbitration applied per context: each drain claims a row inside its own context's transaction before it publishes it (ADR-0035).
 - A command mapped to two contexts is refused at registration, naming the command type and both contexts.
 - In multi-context mode, a handled command neither mapped nor exempted is refused at startup; a command both mapped and exempted is refused at registration.
@@ -44,10 +44,10 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - An exempted command runs with no Unit of Work of its own; dispatched through the caller's DI scope inside an open Unit of Work, its sends are staged in that Unit of Work's outbox.
 - A handler injecting `IUnitOfWork`, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox` or `IRouteBrokeredMessages` reaches the running command's context; used with no Unit of Work open while more than one context is registered, each refuses and names the registered contexts.
 - A Context-Typed Unit of Work opened on A outside any handler commits its writes and its outbox sends in A's database.
-- In multi-context mode, a send outside any Unit of Work is refused, whatever the number of registered contexts. The Error Queue forward is excluded: it bypasses the outbox and reaches the broker.
+- In multi-context mode, a send outside any Unit of Work is refused, whatever the number of registered contexts.
 - An in-process dispatch, inside A's open Unit of Work, of a command mapped to B is refused; one mapped to A and dispatched through the caller's DI scope adopts the caller's transaction as today, and one dispatched through a new DI scope opens its own transaction as today.
-- A command mapped to A and dispatched through a new DI scope inside A's open Unit of Work has the sends its handler makes through the caller's handler context committed or rolled back with the caller, and those sends carry the caller's batch id. Outbox dispatch in the solution design says how a batch's rows are published.
-- A delivered event whose handlers dispatch one command to A and one to B gates both, each in its own context's inbox, across a recovery retry.
+- A command mapped to A and dispatched through a new DI scope inside A's open Unit of Work has the sends its handler makes through the caller's handler context staged in the caller's outbox within the caller's transaction, and those sends carry the caller's batch id. Outbox dispatch in the solution design says how a batch's rows are published.
+- A delivered event whose handlers dispatch one command to A and one to B gates both, each in its own context's inbox.
 - Retention is configured and applied per context.
 - A single-context host behaves exactly as today, and its existing tests pass unchanged; no schema change is required of it. Three changes reach it. First, a nested Unit of Work on a new DI scope puts back the transaction entry it overwrote and leaves its own transaction id as the current one. Second, the relational outbox stamps each row with the id of the transaction its own context holds open, so a row's batch id is the id of the transaction that commits it, and a send inside an open transaction with no transaction context now carries that transaction's id and gets the outbox behaviour's first attempt. Third, a command dispatched in process through the caller's DI scope no longer has its outbox batch processed before the caller commits (#561). One exception follows from it: when a transaction that no handled command's Unit of Work began is open on a single-context host's context when a command's Unit of Work starts, for example one begun by host code or by a host behaviour registered outside the reliability behaviours, that command's behaviour no longer publishes the outbox rows, and only the outbox drain does. A command dispatched through the caller's DI scope shares the caller's command transaction and gets the caller's first attempt, so it is outside the exception. Such a host migrates by turning the outbox drain on, and the drain must be in effect: a configuration value for `EnableOutboxPollingProcessor` is applied over `WithOutboxPollingProcessor`, so a host whose configuration sets it to false has no drain even after calling `WithOutboxPollingProcessor`.
 
@@ -67,14 +67,13 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 
 - Unit tests pin every registration and startup refusal, each naming what it refuses, and that a staged refusal leaves the service collection unchanged.
 - Behaviour-level tests pin context selection, port forwarding, outbox routing, the exemption, the Cross-Context Dispatch refusal and the per-context Delivery Entry over in-memory or SQLite contexts.
-- Integration tests over SQL Server with two databases prove per-database commit, per-database deduplication, and per-context drain claim arbitration.
+- Integration tests over SQL Server with two databases prove per-database commit, per-database inbox records, and per-context drain claim arbitration.
 - The existing single-context tests stay unchanged and green, as the regression oracle for "unchanged by default".
 
 ## Success Metrics
 
 - The downstream modular monolith runs two or more modules, each with its own database, on Chatter's relational reliability with no hand-written unit of work, inbox or outbox.
 - No existing single-context host needs a code or schema change to upgrade, with one exception: a host that has a transaction that no handled command's Unit of Work began open on its context when a command's Unit of Work starts, for example one begun by host code or by a host behaviour registered outside the reliability behaviours, turns the outbox drain on, because that command's behaviour no longer publishes the outbox rows and only the outbox drain does. A command dispatched through the caller's DI scope is outside that exception. The drain is in effect only when `EnableOutboxPollingProcessor` resolves true: a configuration value of false is applied over `WithOutboxPollingProcessor`, and that host has no drain.
-- No duplicate dispatch and no lost reaction is observed in the two-database integration tests.
 
 ## Out of Scope
 
@@ -86,6 +85,7 @@ Chatter supports several modules in one host, each with its own `DbContext`, cho
 - Distributed or cross-database transactions.
 - #264: which inbound message context values an outbound message inherits.
 - Changing ADR-0012's event fan-out failure semantics.
+- What happens after a failure in multi-context mode, handed to initiative multi-context-failure-outcomes (#569): which commands a retry or redelivery reruns or skips, one context committing while another fails, rollback under an adopted transaction, outbox publication after a failure or cancellation, shutdown cancellation, and the Error Queue forward after settlement.
 - Migrating or rewriting existing inbox rows.
 
 ## Further Notes
