@@ -10,68 +10,61 @@ A downstream system needs this outcome to adopt Chatter. Seed issue #562.
 
 ## Solution
 
-Chatter supports several modules in one host, each with its own `DbContext`. The Relational Reliability Registry maps command types to those contexts.
+A host registers reliability per module, each with its own `DbContext`. This PRD states what a host developer sees; the exact rules are in the [solution design][sd], cited by section.
 
-- **Multi-context reliability.** A host registers reliability per module: the module's `DbContext` and the commands it handles. This fills the Relational Reliability Registry. Before each handler runs, each core reliability behaviour calls the registry's `Select` with the command type and uses the ports it returns for the context the registry maps that type to: `UnitOfWorkBehavior` runs the handler inside that context's Unit of Work, `InboxBehavior` calls that context's inbox for a brokered message the Delivery Entry admits, and `OutboxProcessingBehavior` afterwards calls that context's `ProcessBatch` with the transaction id it reads from the `TransactionContext`. The registration registers each context's outbox as a drain target, read by the outbox drain when `EnableOutboxPollingProcessor` resolves true, and a Retention Purge for each context configured with retention.
-- **Reliability Exemption.** The registration records commands a module exempts from reliability; on an exempt selection each core reliability behaviour only calls `next()`. The multi-context startup check refuses a command type read from a closed, non-keyed `IMessageHandler<T>` descriptor that the registration neither maps nor exempts, and `Select` refuses any other unmapped command at handle time.
-- **Ports follow the open Unit of Work.** In multi-context mode `IUnitOfWork`, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox`, `IRouteBrokeredMessages` and `IOutboxProcessor` resolve to forwarding ports. Each forwards to the top open Unit of Work of its own DI scope on the calling flow's stack, skipping closed ones. With none, the outbox, router, inbox and processor refuse, and `IUnitOfWork` reaches the only registered context or refuses when more than one is registered. Outside any handler, the Context-Typed Unit of Work `IUnitOfWork<TContext>` opens a Unit of Work on the `TContext` it names.
-- **No Cross-Context Dispatch.** `Select` throws `InvalidOperationException` for a command type the registry maps to one context when the calling flow descends from another context's open Unit of Work. Modules exchange such work as messages through the outbox (ADR-0045).
-- **Delivery Entry per context.** `BeginReceiveAttempt` installs a fresh Delivery Entry before each receive attempt dispatches anything. `Admits(contextKey, message)` admits the first message instance per context key in that attempt, and the same instance again when presented again. `InboxBehavior` calls the selected context's `ReceiveViaInbox` when the entry admits the message under that context's key.
-- **Unchanged by default.** Single-context hosts behave as today, with no schema change. The one registration change that reaches them is that `AddMessageBrokers` keeps a non-keyed `IOutboxProcessor` registered before it.
+- **Per-module registration.** `WithRelationalReliability(r => r.ForContext<TContext>(c => ...))` groups a module's `DbContext` with its commands: `HandledCommandsIn(assembly)` maps every handled command in an assembly, `Command<T>` maps one, `Exempt<T>` exempts one, and `WithRetention(options)` sets that module's retention ([Multi-context registration][sd-registration]).
+- **Same ports in handlers.** `IUnitOfWork`, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox`, `IRouteBrokeredMessages` and `IOutboxProcessor` reach the module whose Unit of Work is running in the same DI scope ([Forwarding ports][sd-ports]).
+- **Context-Typed Unit of Work.** Outside a handler, `IUnitOfWork<TContext>.ExecuteAsync` runs work on the module it names; the outbox drain, which the host enables, publishes what it stages ([Context-Typed Unit of Work contract][sd-typed]).
+- **Modules exchange messages.** In-process dispatch of another module's command from inside a module's Unit of Work is refused (ADR-0045).
+- **Unchanged by default.** Single-context hosts behave as today with no schema change, except that a host that registers its own non-keyed `IOutboxProcessor` before `AddMessageBrokers` now resolves it; to keep today's resolution, remove that registration ([Existing-path coverage][sd-existing]).
 
 ## User Stories
 
-1. As a host developer, I want the reliability behaviours to use the unit of work, inbox and outbox of the `DbContext` the registration maps each command type to, so that I do not hand-write a unit of work, inbox and outbox per module.
-2. As a host developer, I want to register reliability per module (a context and its commands, by assembly or one by one), so that I do not list every command by hand.
-3. As a host developer, I want registration and startup to refuse a handled command that is neither mapped nor exempted, and a command mapped to two contexts, so that a setup mistake shows up before the first message.
-4. As a host developer, I want to exempt commands from reliability in the registration, so that commands needing none can run.
-5. As a handler author, I want an injected `IUnitOfWork`, inbox or outbox to forward to the top open Unit of Work of its own DI scope in the calling flow, so that existing handlers keep injecting the same ports.
-6. As a developer writing an endpoint or a background job, I want a Context-Typed Unit of Work, so that I can send through a chosen module's outbox outside any handler.
-7. As a host developer, I want an in-process dispatch, from inside one module's open Unit of Work, of a command mapped to another module's context refused, so that modules exchange such work as messages through the outbox.
-8. As an operator, I want the outbox drain to read each module's outbox as its own drain target, applying the existing drain claim arbitration in that module's context's transaction (ADR-0035), and a Retention Purge for each module configured with retention.
-9. As a host developer, I want, for a delivery whose handlers dispatch commands mapped to two modules, the inbox behaviour to pass the first command mapped to each module, when its handler context is an `IMessageBrokerContext`, to that module's inbox.
-10. As an existing user with one `DbContext`, I want no change in behaviour or schema, so that upgrading is safe.
+1. As a host developer, I want each module's commands to run on that module's Unit of Work, inbox and outbox, so that I do not hand-write them per module.
+2. As a host developer, I want to register reliability per module, by assembly or per command.
+3. As a host developer, I want setup mistakes refused at registration or startup, so that they show up before the first message.
+4. As a host developer, I want to exempt commands that need no reliability.
+5. As a handler author, I want the reliability ports I inject today to keep working.
+6. As an existing user with one `DbContext`, I want no change in behaviour or schema, except that an `IOutboxProcessor` I register before `AddMessageBrokers` now resolves, which I remove to keep today's resolution.
+7. As a developer writing an endpoint or background job, I want to send through a chosen module's outbox outside any handler, published by the outbox drain I enable.
+8. As a host developer, I want in-process dispatch across modules refused, so that modules exchange such work as messages.
+9. As an operator, I want each module's outbox drained on its own (ADR-0035) and each module's retention set on its own.
+10. As a host developer, I want an event whose handlers dispatch commands of two modules recorded in each module's inbox.
 11. As a module owner, I want to move a module to its own host later without changing its messaging.
 
 ## Acceptance Criteria
 
-- Two contexts, A and B, registered in one host: for a command type the registry maps to A, `Select` returns A's ports, `UnitOfWorkBehavior` runs the handler inside A's `ExecuteAsync`, `InboxBehavior` calls A's inbox for a brokered message the Delivery Entry admits under A's key, and `OutboxProcessingBehavior` calls A's outbox processor; for one mapped to B, the same holds with B's ports.
-- For a brokered command the registry maps to B, `InboxBehavior` calls B's `ReceiveViaInbox`, not A's.
-- With `EnableOutboxPollingProcessor` resolved true, the outbox drain reads A's and B's drain targets separately, and applies the Drain Claim and the processed stamp to each row it reads in that drain target's own context's transaction (ADR-0035).
-- The multi-context registration refuses a command type mapped to two contexts, naming the command type and both contexts.
-- The multi-context startup check refuses a command type read from a closed, non-keyed `IMessageHandler<T>` descriptor that the registration neither maps nor exempts, and `Select` refuses any other unmapped command at handle time. The multi-context registration refuses a command type both mapped and exempted.
-- Registration refuses a host that uses the single-context registration and the multi-context registration together, and the refusal changes nothing in the service collection.
-- On an exempt selection, `UnitOfWorkBehavior`, `InboxBehavior` and `OutboxProcessingBehavior` only call `next()`, and `UnitOfWorkBehavior` opens no Unit of Work.
-- In multi-context mode, `IUnitOfWork`, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox`, `IRouteBrokeredMessages` and `IOutboxProcessor` resolve to forwarding ports, each forwarding to the top open Unit of Work of its own DI scope on the calling flow's stack, skipping closed ones. With none, `IBrokeredMessageInbox`, `IBrokeredMessageOutbox`, `IRouteBrokeredMessages` and `IOutboxProcessor` refuse whatever the number of registered contexts, and `IUnitOfWork` reaches the only registered context or refuses when more than one is registered; each refusal names the registered contexts.
-- `IUnitOfWork<A>`, called outside any handler, adopts the transaction its own A instance already holds or begins one, flushes A with `SaveChangesAsync`, and commits only a transaction it began.
-- In multi-context mode, the forwarding `IBrokeredMessageOutbox` and `IRouteBrokeredMessages` refuse a send when no Unit of Work of their own DI scope is open on the calling flow's stack, whatever the number of registered contexts.
-- `Select` throws `InvalidOperationException` for a command type mapped to B when the calling flow descends from A's open Unit of Work, and returns A's ports for one mapped to A.
-- For a delivered event whose handlers dispatch a command mapped to A and one mapped to B in one receive attempt, each with a handler context that is an `IMessageBrokerContext`, the Delivery Entry admits the first under A's key and the second under B's key, and `InboxBehavior` calls A's `ReceiveViaInbox` for the first and B's for the second.
-- The multi-context registration configures retention per context and registers a Retention Purge only for a context configured with retention, over that context's own options; a purge pass with neither span set does nothing.
-- A single-context host behaves as today, and its existing tests pass unchanged; no schema change is required of it. The one registration change that reaches it is that `AddMessageBrokers` keeps a non-keyed `IOutboxProcessor` registered before it.
+Modules A and B are registered with `ForContext<A>` and `ForContext<B>` in a host built with the Generic Host. Each refusal is an `InvalidOperationException` naming what it refuses ([Failure modes][sd-failure]).
+
+- **AC-1: Each module's command uses its module's Unit of Work, inbox and outbox.** A command mapped to A runs its handler in a Unit of Work on A's `DbContext`, and its sends through the injected ports are staged in A's outbox table. As the first command mapped to A in a receive attempt, dispatched with the delivery's message broker context, its delivery is handled by A's inbox under that inbox's existing rules. Likewise for B ([Selection facet][sd-selection], [Delivery Entry contract][sd-entry], [Forwarding ports][sd-ports]; ADR-0046).
+- **AC-2: An event fans out to commands of two modules.** When an event's handlers dispatch, in one receive attempt and with the delivery's message broker context, the first command mapped to A and the first mapped to B, A's inbox handles the delivery for the A command and B's for the B command. With a non-blank `MessageId`, each module's inbox table then holds its marker ([Delivery Entry contract][sd-entry]; ADR-0048).
+- **AC-3: Per-module drain when enabled.** `EnableOutboxPollingProcessor` is off by default; `WithOutboxPollingProcessor` turns it on, and a value in the host's message broker configuration section is applied over that. When it resolves true, the drain reads A's and B's outbox tables in separate loops, arbitrating claims in each module's own database, and a drain denied a row's claim does not publish that row (ADR-0035). When false, no drain runs ([Outbox drain target][sd-drain]).
+- **AC-4: Registration refusals leave the service collection unchanged.** `WithRelationalReliability` refuses a command mapped to two modules, naming it and both contexts; a command both mapped and exempted; a context in two `ForContext` groups; a host that also calls a single-context reliability entry point, in either order; and a second `WithRelationalReliability` call. A retention span outside its usable range is refused as today. After each refusal the service collection is unchanged (ADR-0032; [Multi-context registration][sd-registration]).
+- **AC-5: Generic Host startup refusals.** Before any receiver, drain or Retention Purge starts, startup refuses: a reliability port replaced by a later registration, such as an `IOutboxProcessor` or `IBrokeredMessageOutbox` registered after `AddMessageBrokers`; a handled command neither mapped nor exempted; a context whose model maps no `InboxMessage` or no `OutboxMessage`; two contexts on one inbox or outbox table; and a routing slip registered before `WithRelationalReliability`. A refusal names no connection string. A provider built directly, without the Generic Host, is unsupported and gets only the handle-time refusals of an unmapped command and of AC-9 ([Startup checks][sd-startup]).
+- **AC-6: Exemption.** A command listed with `Exempt<T>` runs its handler with no Unit of Work, inbox handling or outbox batch processing; a send its handler makes falls under AC-7 ([Sends outside a Unit of Work][sd-sends]).
+- **AC-7: A send needs a running Unit of Work of the same DI scope.** With no Unit of Work of their DI scope running for the calling code, `IBrokeredMessageOutbox`, `IRouteBrokeredMessages`, `IBrokeredMessageInbox` and `IOutboxProcessor` refuse, naming the registered contexts, whatever the number of modules. That includes a send from an event handler, from an exempt command, or from work that outlived its Unit of Work. `IUnitOfWork` then reaches the module of a one-module host and refuses with more than one ([Forwarding ports][sd-ports], [Sends outside a Unit of Work][sd-sends]; ADR-0047).
+- **AC-8: `IUnitOfWork<TContext>` sends are published by the drain the host enables.** `IUnitOfWork<A>.ExecuteAsync`, called outside any handler, runs its work on A and starts no publication. With the drain enabled, A's drain loop publishes the rows it staged; with the drain off, they are unprocessed in A's outbox table after `ExecuteAsync` returns ([Context-Typed Unit of Work contract][sd-typed], [Outbox dispatch][sd-dispatch]).
+- **AC-9: Cross-module in-process dispatch is refused.** Dispatching a command mapped to B in process from code running inside A's Unit of Work is refused, naming the command, B and A, before B's Unit of Work opens; a command mapped to A is not refused there. `IUnitOfWork<B>.ExecuteAsync` from inside A's Unit of Work is refused likewise ([Selection facet][sd-selection], [Context-Typed Unit of Work contract][sd-typed]; ADR-0045).
+- **AC-10: Per-module retention.** `WithRetention(options)` sets that module's inbox deduplication window and registers its Retention Purge over those options. A module without it gets default options and no Retention Purge. A purge pass with neither span set deletes nothing ([Multi-context registration][sd-registration]).
+- **AC-11: Single-context hosts.** A host on the single-context entry points keeps its registrations and schema, and its existing tests pass unchanged. The one behaviour change: a non-keyed `IOutboxProcessor` it registers before `AddMessageBrokers` now resolves, where today `OutboxProcessor` does; to keep today's resolution, remove that registration ([Existing-path coverage][sd-existing]).
 
 ## Implementation Decisions
 
-- **Selection inside the behaviours.** The command pipeline cannot register a behaviour conditionally (ADR-0008), so each core reliability behaviour calls the Relational Reliability Registry's `Select` with the command type at handle time, as the document tier does with its container registry.
-- **Registry shape.** The registry maps a command type to one context, or records it exempt. The host fills it per module; the command type is only the lookup key and the command carries nothing. The registry's key is designed so that a receiver can later be mapped to a context the same way, for the delivery boundary of #539, but this initiative maps commands only.
-- **Registration surface.** One multi-context registration entry, grouped per context, offering selection by assembly (handled commands only) and by individual command type, plus an exemption list. It is called once per host, and a second call is refused. It is mutually exclusive with the single-context entry points, and its refusals are staged so that a refusal changes nothing (ADR-0032).
-- **Ports.** The non-generic reliability ports forward to the top open Unit of Work of their own DI scope on the calling flow's stack, skipping closed ones; with none, the outbox, router, inbox and processor refuse, and `IUnitOfWork` reaches the only registered context or refuses when more than one is registered. A new public Context-Typed Unit of Work, `IUnitOfWork<TContext>`, opens a Unit of Work on the `TContext` it names, for code outside handlers.
-- **Cross-Context Dispatch refused** (ADR-0045).
-- **Delivery Entry** (ADR-0041). `BeginReceiveAttempt` installs a fresh entry per receive attempt, and `Admits` takes a context key.
-- **Dispatch and retention per context.** The registration registers each context's outbox as a drain target. The outbox drain, registered only when `EnableOutboxPollingProcessor` resolves true, reads each drain target's unprocessed, due rows and claims and stamps them in that target's own context's transaction (ADR-0035). `ProcessBatch(batchId)` selects every unprocessed row with that batch id in the outbox it runs over. A Retention Purge exists only for a context configured with retention.
-- **Ordering.** This initiative lands before bound receivers (#557), which builds on it.
+- **Selection at handle time.** The pipeline cannot register a behaviour conditionally (ADR-0008), so it picks each command type's module at handle time, as the document tier does (ADR-0046). The registration key admits mapping receivers later, for #539; this initiative maps commands only.
+- **Ports follow the running Unit of Work** (ADR-0047); inbox handling is per receive attempt and per module (ADR-0041, ADR-0048); cross-module dispatch is refused (ADR-0045); each module's outbox is drained on its own (ADR-0035). The single-context rule of ADR-0006 governs single-context mode only.
+- **Registration.** One staged entry per host, exclusive with the single-context entry points (ADR-0032).
+- **Ordering.** Lands before bound receivers (#557), which builds on it.
 
 ## Testing Decisions
 
-- Unit tests pin every registration and startup refusal, each naming what it refuses, and that a staged refusal leaves the service collection unchanged.
-- Behaviour-level tests pin context selection, port forwarding, the exemption, the Cross-Context Dispatch refusal and the per-context Delivery Entry over in-memory or SQLite contexts.
-- Integration tests over SQL Server with two databases prove that each context's Unit of Work, inbox and outbox write to that context's own database, and per-context drain claim arbitration.
-- The existing single-context tests stay unchanged and green, as the regression oracle for "unchanged by default".
+- Unit tests pin each registration and startup refusal and that a registration refusal leaves the service collection unchanged.
+- Behaviour tests over in-memory or SQLite contexts pin selection, port forwarding, exemption, the cross-module refusal and per-module inbox handling; SQL Server integration tests over two databases pin per-module writes and drain claim arbitration.
+- Existing single-context tests stay unchanged and green; a new test pins the `IOutboxProcessor` registration change.
 
 ## Success Metrics
 
 - The downstream modular monolith runs two or more modules, each with its own database, on Chatter's relational reliability with no hand-written unit of work, inbox or outbox.
-- No existing single-context host needs a code or schema change to upgrade.
+- No existing single-context host needs a code or schema change to upgrade, except one that registers its own non-keyed `IOutboxProcessor` before `AddMessageBrokers`, which now resolves it; that host removes the registration to keep today's resolution.
 
 ## Out of Scope
 
@@ -91,3 +84,16 @@ Chatter supports several modules in one host, each with its own `DbContext`. The
 
 - **Versioning.** Expected additive (minor) bumps for `Chatter.MessageBrokers.Reliability.EntityFramework` and `Chatter.MessageBrokers`; the solution design confirms.
 - **Downstream design notes.** The downstream system's own documents overstate ADR-0006's amendment as having rejected multiple contexts on cost; it rejected hoisting `TContext` to one entry point. Not a Chatter change.
+
+[sd]: ../initiatives/multi-context-reliability/solution-design.md
+[sd-selection]: ../initiatives/multi-context-reliability/solution-design.md#selection-facet
+[sd-entry]: ../initiatives/multi-context-reliability/solution-design.md#delivery-entry-contract
+[sd-registration]: ../initiatives/multi-context-reliability/solution-design.md#multi-context-registration
+[sd-ports]: ../initiatives/multi-context-reliability/solution-design.md#forwarding-ports
+[sd-typed]: ../initiatives/multi-context-reliability/solution-design.md#context-typed-unit-of-work-contract
+[sd-drain]: ../initiatives/multi-context-reliability/solution-design.md#outbox-drain-target
+[sd-dispatch]: ../initiatives/multi-context-reliability/solution-design.md#outbox-dispatch
+[sd-sends]: ../initiatives/multi-context-reliability/solution-design.md#sends-outside-a-unit-of-work
+[sd-startup]: ../initiatives/multi-context-reliability/solution-design.md#startup-checks
+[sd-existing]: ../initiatives/multi-context-reliability/solution-design.md#existing-path-coverage
+[sd-failure]: ../initiatives/multi-context-reliability/solution-design.md#failure-modes
