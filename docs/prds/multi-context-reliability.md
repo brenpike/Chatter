@@ -29,7 +29,7 @@ Chatter supports several modules in one host, each with its own `DbContext`. The
 6. As a developer writing an endpoint or a background job, I want a Context-Typed Unit of Work, so that I can send through a chosen module's outbox outside any handler.
 7. As a host developer, I want an in-process dispatch, from inside one module's open Unit of Work, of a command mapped to another module's context refused, so that modules exchange such work as messages through the outbox.
 8. As an operator, I want the outbox drain to read each module's outbox as its own drain target, applying the existing drain claim arbitration in that module's context's transaction (ADR-0035), and a Retention Purge for each module configured with retention.
-9. As a host developer, I want, for a delivery whose handlers dispatch commands mapped to two modules, the inbox behaviour to pass the first command mapped to each module to that module's inbox.
+9. As a host developer, I want, for a delivery whose handlers dispatch commands mapped to two modules, the inbox behaviour to pass the first command mapped to each module, when its handler context is an `IMessageBrokerContext`, to that module's inbox.
 10. As an existing user with one `DbContext`, I want no change in behaviour or schema, so that upgrading is safe.
 11. As a module owner, I want to move a module to its own host later without changing its messaging.
 
@@ -46,7 +46,7 @@ Chatter supports several modules in one host, each with its own `DbContext`. The
 - `IUnitOfWork<A>`, called outside any handler, adopts the transaction its own A instance already holds or begins one, flushes A with `SaveChangesAsync`, and commits only a transaction it began.
 - In multi-context mode, the forwarding `IBrokeredMessageOutbox` and `IRouteBrokeredMessages` refuse a send when no Unit of Work of their own DI scope is open on the calling flow's stack, whatever the number of registered contexts.
 - `Select` throws `InvalidOperationException` for a command type mapped to B when the calling flow descends from A's open Unit of Work, and returns A's ports for one mapped to A.
-- For a delivered event whose handlers dispatch a command mapped to A and one mapped to B in one receive attempt, the Delivery Entry admits the first under A's key and the second under B's key, and `InboxBehavior` calls A's `ReceiveViaInbox` for the first and B's for the second.
+- For a delivered event whose handlers dispatch a command mapped to A and one mapped to B in one receive attempt, each with a handler context that is an `IMessageBrokerContext`, the Delivery Entry admits the first under A's key and the second under B's key, and `InboxBehavior` calls A's `ReceiveViaInbox` for the first and B's for the second.
 - The multi-context registration configures retention per context and registers a Retention Purge only for a context configured with retention, over that context's own options; a purge pass with neither span set does nothing.
 - A single-context host behaves as today, and its existing tests pass unchanged; no schema change is required of it. The one registration change that reaches it is that `AddMessageBrokers` keeps a non-keyed `IOutboxProcessor` registered before it.
 
