@@ -30,6 +30,8 @@ var queries = host.Services.GetRequiredService<IQueryDispatcher>();
 await dispatcher.Dispatch(new CreateOrder { CustomerId = "customer-1", Total = 42.50m });
 
 var total = await queries.Query(new GetOrderTotal { CustomerId = "customer-1" });
-Console.WriteLine($"[query] GetOrderTotal(customer-1) = {total:C}");
+Console.WriteLine($"[query] GetOrderTotal(customer-1) = {total:0.00}");
+Console.WriteLine(total == 42.50m ? "[success] command, event and query complete" : "[failure] unexpected total");
+Environment.ExitCode = total == 42.50m ? 0 : 1;
 
 await host.StopAsync();

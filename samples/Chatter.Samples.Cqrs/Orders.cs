@@ -54,7 +54,7 @@ public sealed class OrderCreatedHandler : IMessageHandler<OrderCreated>
 {
     public Task Handle(OrderCreated message, IMessageHandlerContext context)
     {
-        Console.WriteLine($"[event] OrderCreated: customer={message.CustomerId} total={message.Total:C}");
+        Console.WriteLine($"[event] OrderCreated: customer={message.CustomerId} total={message.Total:0.00}");
         return Task.CompletedTask;
     }
 }
