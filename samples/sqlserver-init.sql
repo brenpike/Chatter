@@ -51,4 +51,26 @@ IF OBJECT_ID(N'dbo.Shipments', 'U') IS NULL
         [Id] UNIQUEIDENTIFIER PRIMARY KEY,
         [OrderId] NVARCHAR(MAX) NOT NULL
     );
+
+-- The Inbox and Outbox tables the EF Core sample maps with InboxMessageConfiguration and OutboxMessageConfiguration.
+IF OBJECT_ID(N'dbo.InboxMessage', 'U') IS NULL
+    CREATE TABLE [dbo].[InboxMessage] (
+        [MessageId] NVARCHAR(450) NOT NULL PRIMARY KEY,
+        [ReceivedByInboxAtUtc] DATETIME2 NULL
+    );
+
+IF OBJECT_ID(N'dbo.OutboxMessage', 'U') IS NULL
+    CREATE TABLE [dbo].[OutboxMessage] (
+        [Id] INT IDENTITY PRIMARY KEY,
+        [MessageId] NVARCHAR(MAX) NOT NULL,
+        [Destination] NVARCHAR(MAX) NOT NULL,
+        [MessageContext] NVARCHAR(MAX) NOT NULL,
+        [MessageBody] NVARCHAR(MAX) NOT NULL,
+        [MessageContentType] NVARCHAR(MAX) NOT NULL,
+        [SentToOutboxAtUtc] DATETIME2 NOT NULL,
+        [ProcessedFromOutboxAtUtc] DATETIME2 NULL,
+        [BatchId] UNIQUEIDENTIFIER NOT NULL,
+        [DispatchAttempts] INT NOT NULL DEFAULT 0,
+        [NextAttemptAtUtc] DATETIME2 NULL
+    );
 GO

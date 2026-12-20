@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -165,7 +166,9 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             if (_options.InboxDeduplicationWindow.HasValue)
             {
                 var inboxCutoffUtc = DateTime.UtcNow - _options.InboxDeduplicationWindow.Value;
-                var purgedMarkers = await DeleteOneChunkAsync(
+                var purgedMarkers = AotSql.IsUsed(context)
+                    ? await DeleteOneChunkWithAotSql(context, typeof(InboxMessage), nameof(InboxMessage.ReceivedByInboxAtUtc), inboxCutoffUtc, received => $"{received} IS NULL OR {received} < ", cancellationToken).ConfigureAwait(false)
+                    : await DeleteOneChunkAsync(
                         context.Set<InboxMessage>()
                             .Where(marker => marker.ReceivedByInboxAtUtc == null || marker.ReceivedByInboxAtUtc < inboxCutoffUtc)
                             .OrderBy(marker => marker.ReceivedByInboxAtUtc),
@@ -178,7 +181,9 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             if (_options.ProcessedOutboxRetention.HasValue)
             {
                 var outboxCutoffUtc = DateTime.UtcNow - _options.ProcessedOutboxRetention.Value;
-                var purgedMessages = await DeleteOneChunkAsync(
+                var purgedMessages = AotSql.IsUsed(context)
+                    ? await DeleteOneChunkWithAotSql(context, typeof(OutboxMessage), nameof(OutboxMessage.ProcessedFromOutboxAtUtc), outboxCutoffUtc, processed => $"{processed} IS NOT NULL AND {processed} < ", cancellationToken).ConfigureAwait(false)
+                    : await DeleteOneChunkAsync(
                         context.Set<OutboxMessage>()
                             .Where(message => message.ProcessedFromOutboxAtUtc != null && message.ProcessedFromOutboxAtUtc < outboxCutoffUtc)
                             .OrderBy(message => message.ProcessedFromOutboxAtUtc),
@@ -206,6 +211,14 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         /// NEWEST rows rather than an arbitrary slice. An inbox marker whose stamp is NULL carries no age to order
         /// by and the provider decides where it lands, as the INVARIANT on PurgeOnceAsync records.
         /// </remarks>
+        // Deletes the oldest chunk whose stamp column passes the cutoff test, ordered by that stamp, as the LINQ path does.
+        private static Task<int> DeleteOneChunkWithAotSql(TContext context, [DynamicallyAccessedMembers(AotSql.EntityMembers)] Type entityType, string stamp, DateTime cutoffUtc, Func<string, string> beforeCutoff, CancellationToken cancellationToken)
+        {
+            var sql = new AotSql(context, entityType);
+            var column = sql.Column(stamp);
+            return sql.DeleteFirstAsync(beforeCutoff(column) + sql.Parameter(stamp, cutoffUtc), column, RetentionPurgeChunkSize, cancellationToken);
+        }
+
         private static Task<int> DeleteOneChunkAsync<TEntity>(IOrderedQueryable<TEntity> eligibleOldestFirst,
                                                               CancellationToken cancellationToken)
             where TEntity : class

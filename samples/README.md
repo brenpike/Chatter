@@ -118,7 +118,12 @@ A successful run prints `[success] Service Broker round trip and change feed eve
 
 ## Chatter.Samples.EntityFramework.Aot
 
-The Chatter.MessageBrokers.Reliability.EntityFramework Unit of Work under Native AOT. `CreateShipment` goes over Service Broker to this process. Its handler adds a `Shipment` and does not call `SaveChangesAsync`. `WithUnitOfWorkBehavior<SamplesDbContext>()` saves and commits it. The sample then reads the row back.
+The Chatter.MessageBrokers.Reliability.EntityFramework Outbox, Inbox, Unit of Work and retention purge under Native AOT.
+
+- The sample sends `CreateShipment` twice with the same message id. `WithOutboxProcessingBehavior<SamplesDbContext>()` stores both in the outbox, and the outbox polling processor sends them over Service Broker.
+- `WithInboxBehavior<SamplesDbContext>()` handles the first delivery and skips the duplicate.
+- The handler adds a `Shipment` and sends `NotifyCustomer` through the outbox. It does not call `SaveChangesAsync`: the Unit of Work saves and commits both.
+- `WithReliabilityRetention<SamplesDbContext>()` then purges the processed outbox rows.
 
 Under Native AOT, EF Core needs a compiled model and precompiled queries:
 
@@ -132,6 +137,6 @@ EF Core's Native AOT support is experimental.
 ./run.sh ef-aot
 ```
 
-A successful run prints `[success] Unit of Work committed shipment=...` and exits `0`.
+A successful run prints `[success] Outbox, Inbox, Unit of Work and purge complete: shipment=...` and exits `0`.
 
-> **Important:** The Inbox, the Outbox and the retention purge do not work under Native AOT. Their LINQ queries are inside Chatter.MessageBrokers.Reliability.EntityFramework, and EF Core precompiles only the queries in the application it publishes. Under Native AOT the Outbox poller fails with `InvalidOperationException: Query wasn't precompiled and dynamic code isn't supported with NativeAOT.` The Unit of Work runs no LINQ query.
+> **Important:** EF Core precompiles only the queries in the application it publishes, not the queries inside Chatter.MessageBrokers.Reliability.EntityFramework. Under Native AOT the package runs its Inbox, Outbox and purge queries as SQL built from your model. That SQL uses `TOP` on SQL Server and `LIMIT` on other relational providers, so a provider that supports neither, such as Oracle, does not work under Native AOT.
