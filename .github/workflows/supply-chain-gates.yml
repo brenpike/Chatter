@@ -61,5 +61,10 @@ jobs:
       # in what NuGet writes alongside the package, so nothing short of a real pack can
       # observe it; inspecting the csproj would only assert that properties were typed, not
       # that they survived into the shipped artifact.
+      # Chatter.CQRS embeds the built analyzer DLL, so it must exist before the pack.
+      - name: Build Chatter.SourceGenerators
+        run: |
+          dotnet restore src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj --locked-mode
+          dotnet build src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj -c Release --no-restore
       - name: Assert every package carries provenance metadata
         run: bash .github/scripts/assert-nupkg-provenance.sh

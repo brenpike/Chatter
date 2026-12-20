@@ -6,6 +6,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
@@ -50,7 +51,7 @@ namespace Chatter.CQRS.Queries
 		///<inheritdoc/>
 		public Task<TResult> Query<TResult>(IQuery<TResult> query)
 			=> Query<TResult>(query, new QueryHandlerContext());
-		
+
 		///<inheritdoc/>
 		public Task<TResult> Query<TResult>(IQuery<TResult> query, IQueryHandlerContext queryHandlerContext)
         {
@@ -238,8 +239,24 @@ namespace Chatter.CQRS.Queries
         private static QueryInvoker<TResult> GetOrAddInvoker<TResult>(Type queryType)
             => (QueryInvoker<TResult>)_invokers.GetOrAdd((queryType, typeof(TResult)), _invokerFactory);
 
+        /// <summary>
+        /// Seeds the invoker for <typeparamref name="TQuery"/> so that dispatch through <see cref="IQuery{TResult}"/>
+        /// never builds one by runtime generic construction. Called by the AOT-safe query handler registration.
+        /// </summary>
+        internal static void RegisterInvoker<TQuery, TResult>() where TQuery : class, IQuery<TResult>
+            => _invokers.TryAdd((typeof(TQuery), typeof(TResult)), new QueryInvoker<TQuery, TResult>());
+
+        [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Reached only when dynamic code is supported; under Native AOT the AOT-safe registration seeds every invoker via RegisterInvoker.")]
+        [UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "QueryInvoker<,> has no members the trimmer can remove that the closed type needs; its type arguments come from a live query instance.")]
         private static object CreateInvoker((Type QueryType, Type ResultType) key)
-            => Activator.CreateInstance(typeof(QueryInvoker<,>).MakeGenericType(key.QueryType, key.ResultType));
+        {
+            if (!RuntimeFeature.IsDynamicCodeSupported)
+            {
+                throw new InvalidOperationException($"No query invoker is registered for '{key.QueryType.Name}'. Under Native AOT, register its handler with AddQueryHandler<TQuery, TResult, THandler> or the source-generated registration, or dispatch with Query<TQuery, TResult>.");
+            }
+
+            return Activator.CreateInstance(typeof(QueryInvoker<,>).MakeGenericType(key.QueryType, key.ResultType));
+        }
 
         /// <summary>
         /// Resolves and invokes the <see cref="IQueryHandler{TQuery, TResult}"/> for one (query type, result type)
