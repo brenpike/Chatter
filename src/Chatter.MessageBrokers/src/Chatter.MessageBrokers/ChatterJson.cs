@@ -51,7 +51,15 @@ namespace Chatter.MessageBrokers
         internal static JsonTypeInfo TypeInfo(Type type) => Options.GetTypeInfo(type);
 
         /// <summary>Returns the metadata for <typeparamref name="T"/> from the active option set.</summary>
-        internal static JsonTypeInfo<T> TypeInfo<T>() => (JsonTypeInfo<T>)Options.GetTypeInfo(typeof(T));
+        internal static JsonTypeInfo<T> TypeInfo<T>() => TypeInfoCache<T>.Value ??= (JsonTypeInfo<T>)Options.GetTypeInfo(typeof(T));
+
+        // GetTypeInfo costs a dictionary lookup per call; JsonSerializer's options overloads skip it with their own
+        // last-type cache. The option set is fixed for the process, so the first result holds. A failed lookup
+        // throws and is not cached, so a resolver added later still applies.
+        private static class TypeInfoCache<T>
+        {
+            internal static JsonTypeInfo<T> Value;
+        }
 
         /// <summary>
         /// Serializes <paramref name="value"/> to Chatter's brokered-message wire format, writing the
