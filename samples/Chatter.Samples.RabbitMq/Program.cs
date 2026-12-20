@@ -30,7 +30,7 @@ else
     var chatterBuilder = builder.Services.AddChatterCqrsWithExplicitHandlers(builder.Configuration);
     chatterBuilder.Services.AddCommandHandler<PingSent, PingSentHandler>();
     chatterBuilder
-        .AddMessageBrokers()
+        .AddMessageBrokersWithExplicitReceivers()
         .WithAotJsonSerialization(PingSentJsonContext.Default)
         .AddRabbitMq(rmq => rmq
             .AddRabbitMqOptions(uri: amqpUri)

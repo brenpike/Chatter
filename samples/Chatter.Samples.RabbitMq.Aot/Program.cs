@@ -1,90 +1,117 @@
+using Chatter.CQRS.Context;
+using Chatter.CQRS.DependencyInjection;
+using Chatter.CQRS.Queries;
 using Chatter.CQRS.SourceGenerated;
 using Chatter.MessageBrokers.RabbitMQ;
+using Chatter.MessageBrokers.RabbitMQ.Configuration;
+using Chatter.MessageBrokers.Routing.Options;
+using Chatter.MessageBrokers.Routing.Slips;
 using Chatter.MessageBrokers.Sending;
 using Chatter.MessageBrokers.SourceGenerated;
 using Chatter.Samples.RabbitMq.Aot;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using RabbitMQ.Client;
 
-// This sample compiles ONLY Chatter's AOT-safe registration surface - no AddChatterCqrs
-// (assembly scanning), no AddMessageBrokers' scanning overload, no runtime mode switch. Unlike
-// Chatter.Samples.RabbitMq (which compiles both paths into one binary so its reflection-based
-// `scan` mode's genuinely trim-unsafe calls still show up in a `dotnet publish` warning count,
-// even though only its `explicit` mode is meant to run under AOT), this project's OWN code
-// produces zero analyzer warnings on `dotnet publish -c Release -r linux-x64` - verified
-// directly. Warnings from inside the referenced libraries' own internals still appear (see
-// samples/README.md) - those are separately tracked, not something this sample's code causes.
-//
-// What a consumer does differently here versus the default reflection-based path:
-//   1. AddChatterCqrsWithExplicitHandlers instead of AddChatterCqrs - no assembly scan.
-//   2. GeneratedHandlerRegistration.RegisterAll(services) instead of a hand-written
-//      AddCommandHandler<TCommand, THandler>() per handler - Chatter.CQRS.SourceGenerators'
-//      HandlerRegistrationGenerator discovers every IMessageHandler<>/IQueryHandler<,>
-//      implementation in this compilation at build time (no marker attribute needed - see
-//      Chatter.Samples.Cqrs for the full walkthrough) and emits the same explicit calls this
-//      sample used to write by hand. Same AOT safety, zero per-type registration code.
-//   3. AddMessageBrokersWithExplicitReceivers instead of AddMessageBrokers - the latter
-//      unconditionally scans for [BrokeredMessage]-decorated types as part of its own default
-//      behavior even when every receiver is otherwise registered explicitly; the former carries
-//      neither RequiresUnreferencedCode nor RequiresDynamicCode at all.
-//   4. GeneratedReceiverRegistration.RegisterAll(services) instead of a hand-written
-//      AddQueueReceiver<TMessage>() call - PingSent carries [BrokeredMessage(...)] instead, and
-//      Chatter.SourceGenerators' BrokeredMessageReceiverRegistrationGenerator discovers it at
-//      build time and emits the equivalent AddReceiver<TMessage>(ReceiverOptions) call, reading
-//      the attribute's constructor arguments (not its InfrastructureType - that one has no
-//      compile-time-constant value available here, see Ping.cs).
-//   5. WithAotJsonSerialization(consumerContext) with a [JsonSerializable]-decorated
-//      JsonSerializerContext for every message DTO - required for message-body (de)serialization
-//      to work under Native AOT at all, not just to silence a warning. Without it, the receiver
-//      throws at runtime the moment it tries to deserialize a real message (verified directly
-//      while building Chatter.Samples.RabbitMq's explicit mode - see that project's PR history).
+// Only AOT-safe Chatter registration: no assembly scan anywhere. See samples/README.md.
 var amqpUri = Environment.GetEnvironmentVariable("CHATTER_SAMPLES_AMQP_URI") ?? "amqp://guest:guest@localhost:5672/";
+var signals = new Signals();
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
-var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddSingleton<PingReceived>();
-
-var chatterBuilder = builder.Services.AddChatterCqrsWithExplicitHandlers(builder.Configuration);
-GeneratedHandlerRegistration.RegisterAll(chatterBuilder.Services);
-chatterBuilder
-    .AddMessageBrokersWithExplicitReceivers()
-    .WithAotJsonSerialization(PingSentJsonContext.Default)
-    .AddRabbitMq(rmq => rmq.AddRabbitMqOptions(uri: amqpUri));
-GeneratedReceiverRegistration.RegisterAll(chatterBuilder.Services);
-
-using var host = builder.Build();
-await host.StartAsync();
-
-Console.WriteLine("[startup] explicit-only AOT sample");
-
-var signal = host.Services.GetRequiredService<PingReceived>();
-
-// Give the receiver's background service a moment to establish its RabbitMQ consumer before
-// publishing, so the round trip below is a genuine receive, not a race against startup.
-await Task.Delay(TimeSpan.FromSeconds(2));
-
-using (var scope = host.Services.CreateScope())
+// Chatter's RabbitMQ transport allows one queue receiver per host (brenpike/Chatter#195),
+// so each receiver gets its own host. All hosts share the process and the Signals instance.
+async Task<IHost> StartHost(Action<RabbitMqOptionsBuilder> receiver, bool generatedReceivers = false)
 {
-    var dispatcher = scope.ServiceProvider.GetRequiredService<IBrokeredMessageDispatcher>();
-    var payload = $"hello from the explicit-only AOT sample at {DateTimeOffset.UtcNow:O}";
-    Console.WriteLine($"[publish] PingSent: payload={payload}");
-    await dispatcher.Send(new PingSent { Payload = payload }, PingQueue.Name);
+    var builder = Host.CreateApplicationBuilder(args);
+    builder.Services.AddSingleton(signals);
+
+    var chatter = builder.Services.AddChatterCqrsWithExplicitHandlers(builder.Configuration, pipeline => pipeline.WithRoutingSlipBehavior());
+    GeneratedHandlerRegistration.RegisterAll(chatter.Services);
+    chatter.Services.AddCommandBehavior<PingSent, PingAuditBehavior>();
+    chatter
+        .AddMessageBrokersWithExplicitReceivers()
+        .WithAotJsonSerialization(SampleJsonContext.Default);
+    // Generated receivers must be registered before AddRabbitMq, which reads the receivers registered so far.
+    if (generatedReceivers)
+    {
+        GeneratedReceiverRegistration.RegisterAll(chatter.Services);
+    }
+    chatter.AddRabbitMq(rmq => receiver(rmq.AddRabbitMqOptions(uri: amqpUri)));
+
+    var host = builder.Build();
+    await host.StartAsync(timeout.Token);
+    // Let the receiver start consuming before anything is sent to it.
+    await Task.Delay(TimeSpan.FromSeconds(2), timeout.Token);
+    return host;
 }
 
-using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-await using var registration = timeout.Token.Register(() => signal.Received.TrySetCanceled());
+static async Task Dispatch(IHost host, Func<IBrokeredMessageDispatcher, Task> send)
+{
+    using var scope = host.Services.CreateScope();
+    await send(scope.ServiceProvider.GetRequiredService<IBrokeredMessageDispatcher>());
+}
 
+var hosts = new List<IHost>();
 try
 {
-    var received = await signal.Received.Task;
-    Console.WriteLine($"[success] round trip complete, payload={received}");
+    // 1. A command sent through a named exchange. PingSent's receiver comes from the source generator.
+    var ping = await StartHost(_ => { }, generatedReceivers: true);
+    hosts.Add(ping);
+    await Dispatch(ping, d => d.Send(new PingSent { Payload = "hello" }, Queues.Ping,
+        options: new SendOptions().WithRabbitMqRouting(Queues.Exchange, "ping")));
+    await signals.Ping.Task.WaitAsync(timeout.Token);
+
+    // 2. An event received once and handled by two handlers.
+    var orders = await StartHost(rmq => rmq.AddQueueReceiver<OrderPlaced>(Queues.Orders, deadLetterQueuePath: Queues.DeadLetter));
+    hosts.Add(orders);
+    await Dispatch(orders, d => d.Publish(new OrderPlaced { OrderId = "order-1" }, Queues.Orders));
+    await Task.WhenAll(signals.Billing.Task, signals.Warehouse.Task).WaitAsync(timeout.Token);
+
+    // 3. A routing slip across two hosts: pack, then label.
+    var pack = await StartHost(rmq => rmq.AddQueueReceiver<PackShipment>(Queues.Pack, deadLetterQueuePath: Queues.DeadLetter));
+    var label = await StartHost(rmq => rmq.AddQueueReceiver<PackShipment>(Queues.Label, deadLetterQueuePath: Queues.DeadLetter));
+    hosts.AddRange([pack, label]);
+    var slip = RoutingSlipBuilder.NewRoutingSlip(Guid.NewGuid()).WithRoute(Queues.Pack).WithRoute(Queues.Label).Build();
+    await Dispatch(pack, d => d.Send(new PackShipment { OrderId = "order-1" }, slip));
+    await signals.ShipmentDone.Task.WaitAsync(timeout.Token);
+
+    // 4. An in-process query.
+    var steps = await ping.Services.GetRequiredService<IQueryDispatcher>().Query(new GetShipmentSteps());
+    Console.WriteLine($"[query] GetShipmentSteps = {steps}");
+    if (steps != 2)
+    {
+        throw new InvalidOperationException($"Expected 2 shipment steps, got {steps}.");
+    }
+
+    // 5. A command whose handler always throws must reach its dead-letter queue after maxReceiveAttempts.
+    var poison = await StartHost(rmq => rmq.AddQueueReceiver<PoisonPill>(Queues.Poison, deadLetterQueuePath: Queues.PoisonDeadLetter, maxReceiveAttempts: 2));
+    hosts.Add(poison);
+    await Dispatch(poison, d => d.Send(new PoisonPill { Reason = "always fails" }, Queues.Poison));
+    await using var connection = await new ConnectionFactory { Uri = new Uri(amqpUri) }.CreateConnectionAsync(timeout.Token);
+    await using var channel = await connection.CreateChannelAsync(cancellationToken: timeout.Token);
+    while (await channel.BasicGetAsync(Queues.PoisonDeadLetter, autoAck: true, timeout.Token) is null)
+    {
+        await Task.Delay(250, timeout.Token);
+    }
+    Console.WriteLine($"[deadletter] PoisonPill dead-lettered after {signals.PoisonAttempts} attempts");
+
+    Console.WriteLine("[success] all RabbitMQ scenarios complete");
 }
-catch (TaskCanceledException)
+catch (OperationCanceledException)
 {
-    Console.Error.WriteLine("[failure] timed out waiting for the round trip to complete");
+    Console.Error.WriteLine("[failure] timed out");
+    Environment.ExitCode = 1;
+}
+catch (Exception e)
+{
+    Console.Error.WriteLine($"[failure] {e.Message}");
     Environment.ExitCode = 1;
 }
 
-// Let the receiver finish acknowledging the just-handled delivery before the host tears down its
-// connection - stopping immediately races the in-flight ack against connection shutdown.
+// Let in-flight acks finish before the connections close.
 await Task.Delay(TimeSpan.FromSeconds(1));
-await host.StopAsync();
+foreach (var host in hosts)
+{
+    await host.StopAsync();
+    host.Dispose();
+}

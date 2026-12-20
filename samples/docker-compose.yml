@@ -15,3 +15,55 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Azure Service Bus emulator, local development only. Start it with
+  # `ACCEPT_EULA=Y docker compose --profile asb up -d`; ACCEPT_EULA=Y accepts the emulator and
+  # SQL Server Linux license terms. AMQP is on host port 5673, so it does not collide with RabbitMQ.
+  asb-emulator:
+    profiles: [asb]
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    volumes:
+      - ./asb-emulator-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    ports:
+      - "5673:5672"
+      - "5300:5300"
+    environment:
+      SQL_SERVER: asb-sql
+      MSSQL_SA_PASSWORD: "${ASB_SQL_PASSWORD:-Chatter_Samples_1}"
+      ACCEPT_EULA: "${ACCEPT_EULA:-N}"
+    depends_on:
+      - asb-sql
+
+  # The emulator's backing store. Its port is not published to the host.
+  asb-sql:
+    profiles: [asb]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      MSSQL_SA_PASSWORD: "${ASB_SQL_PASSWORD:-Chatter_Samples_1}"
+      ACCEPT_EULA: "${ACCEPT_EULA:-N}"
+
+  # Local development only: sa password and a self-signed certificate (TrustServerCertificate in the samples).
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: [sqlserver]
+    ports:
+      - "1433:1433"
+    environment:
+      ACCEPT_EULA: "${ACCEPT_EULA:-N}"
+      MSSQL_SA_PASSWORD: Chatter_Samples1
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Chatter_Samples1 -Q 'SELECT 1' -b"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Runs sqlserver-init.sql once SQL Server is up, then exits.
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: [sqlserver]
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    volumes:
+      - ./sqlserver-init.sql:/sqlserver-init.sql:ro
+    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd", "-C", "-S", "sqlserver", "-U", "sa", "-P", "Chatter_Samples1", "-b", "-i", "/sqlserver-init.sql"]
