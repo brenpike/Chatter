@@ -661,7 +661,7 @@
       "chatter.messagebrokers": {
         "type": "Project",
         "dependencies": {
-          "Chatter.CQRS": "[0.21.0, )",
+          "Chatter.CQRS": "[0.22.0-preview.1, )",
           "Microsoft.Extensions.Configuration.Abstractions": "[10.0.0, )",
           "Microsoft.Extensions.Hosting": "[10.0.0, )"
         }
@@ -670,27 +670,27 @@
         "type": "Project",
         "dependencies": {
           "Azure.Messaging.ServiceBus": "[7.20.2, )",
-          "Chatter.MessageBrokers": "[0.35.3, )"
+          "Chatter.MessageBrokers": "[0.36.0-preview.1, )"
         }
       },
       "chatter.messagebrokers.azureservicebus.auth": {
         "type": "Project",
         "dependencies": {
           "Azure.Identity": "[1.21.0, )",
-          "Chatter.MessageBrokers.AzureServiceBus": "[3.0.2, )"
+          "Chatter.MessageBrokers.AzureServiceBus": "[3.1.0-preview.1, )"
         }
       },
       "chatter.messagebrokers.rabbitmq": {
         "type": "Project",
         "dependencies": {
-          "Chatter.MessageBrokers": "[0.35.3, )",
+          "Chatter.MessageBrokers": "[0.36.0-preview.1, )",
           "RabbitMQ.Client": "[7.2.1, )"
         }
       },
       "chatter.messagebrokers.sqlservicebroker": {
         "type": "Project",
         "dependencies": {
-          "Chatter.MessageBrokers": "[0.35.3, )",
+          "Chatter.MessageBrokers": "[0.36.0-preview.1, )",
           "Microsoft.Data.SqlClient": "[7.1.1, )",
           "Microsoft.Extensions.Hosting": "[10.0.0, )",
           "System.Security.Cryptography.Pkcs": "[10.0.13, )"
@@ -699,7 +699,7 @@
       "chatter.sqlchangefeed": {
         "type": "Project",
         "dependencies": {
-          "Chatter.MessageBrokers.SqlServiceBroker": "[0.18.1, )",
+          "Chatter.MessageBrokers.SqlServiceBroker": "[0.19.0-preview.1, )",
           "Microsoft.Data.SqlClient": "[7.1.1, )",
           "System.Security.Cryptography.Pkcs": "[10.0.13, )"
         }

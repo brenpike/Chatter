@@ -5,7 +5,7 @@
     <LangVersion>latest</LangVersion>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>Chatter.MessageBrokers.RabbitMQ</PackageId>
-    <Version>0.6.2</Version>
+    <Version>0.7.0-preview.1</Version>
     <Authors>Brennan Pike</Authors>
     <Owners>Brennan Pike</Owners>
     <Description>An implementation of the Chatter.MessageBrokers adapter library for RabbitMQ.</Description>

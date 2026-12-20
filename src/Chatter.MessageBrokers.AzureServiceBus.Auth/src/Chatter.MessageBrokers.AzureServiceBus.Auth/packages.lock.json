@@ -413,7 +413,7 @@
       "chatter.messagebrokers": {
         "type": "Project",
         "dependencies": {
-          "Chatter.CQRS": "[0.21.0, )",
+          "Chatter.CQRS": "[0.22.0-preview.1, )",
           "Microsoft.Extensions.Configuration.Abstractions": "[10.0.0, )",
           "Microsoft.Extensions.Hosting": "[10.0.0, )"
         }
@@ -422,7 +422,7 @@
         "type": "Project",
         "dependencies": {
           "Azure.Messaging.ServiceBus": "[7.20.2, )",
-          "Chatter.MessageBrokers": "[0.35.3, )"
+          "Chatter.MessageBrokers": "[0.36.0-preview.1, )"
         }
       }
     }
