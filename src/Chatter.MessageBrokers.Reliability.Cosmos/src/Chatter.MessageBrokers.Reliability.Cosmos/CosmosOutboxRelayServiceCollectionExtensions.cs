@@ -29,6 +29,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// </remarks>
         /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is null.</exception>
         /// <exception cref="ArgumentException">The configured options omit a required factory or partition-key path.</exception>
+        [RequiresUnreferencedCode(CosmosSdkAot.Message)]
+        [RequiresDynamicCode(CosmosSdkAot.Message)]
         public static IServiceCollection AddCosmosOutboxRelay(this IServiceCollection services, Action<CosmosOutboxRelayOptions> configure)
         {
             _ = services ?? throw new ArgumentNullException(nameof(services));
@@ -87,6 +89,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <exception cref="ArgumentException"><paramref name="configure"/> also sets
         /// <see cref="CosmosOutboxRelayOptions.BodyResolverFactory"/>, or the configured options omit a required factory or
         /// partition-key path.</exception>
+        [RequiresUnreferencedCode(CosmosSdkAot.Message)]
+        [RequiresDynamicCode(CosmosSdkAot.Message)]
         public static IServiceCollection AddCosmosOutboxRelay<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TResolver>(this IServiceCollection services, Action<CosmosOutboxRelayOptions> configure)
             where TResolver : class, IOutboxBodyResolver
         {
@@ -118,6 +122,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <exception cref="ArgumentException"><paramref name="configure"/> also sets
         /// <see cref="CosmosOutboxRelayOptions.BodyResolverFactory"/>, or the configured options omit a required factory or
         /// partition-key path.</exception>
+        [RequiresUnreferencedCode(CosmosSdkAot.Message)]
+        [RequiresDynamicCode(CosmosSdkAot.Message)]
         public static IServiceCollection AddCosmosOutboxRelay<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TResolver>(this IServiceCollection services, object serviceKey, Action<CosmosOutboxRelayOptions> configure)
             where TResolver : class, IOutboxBodyResolver
         {
