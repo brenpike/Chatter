@@ -37,4 +37,9 @@
     <ProjectReference Include="..\src\Chatter.MessageBrokers.Reliability.EntityFramework\Chatter.MessageBrokers.Reliability.EntityFramework.csproj" />
   </ItemGroup>
 
+  <!-- -p:ChatterEfRawSql=true runs every test through the SQL that the package runs under Native AOT. -->
+  <ItemGroup Condition="'$(ChatterEfRawSql)' == 'true'">
+    <RuntimeHostConfigurationOption Include="Chatter.MessageBrokers.Reliability.EntityFramework.UseRawSql" Value="true" />
+  </ItemGroup>
+
 </Project>

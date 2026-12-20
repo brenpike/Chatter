@@ -14,7 +14,7 @@ Usage: ./run.sh <demo>
   rabbitmq-aot      Chatter.Samples.RabbitMq.Aot, RabbitMQ, Native AOT
   asb-aot           Chatter.Samples.AzureServiceBus.Aot, Service Bus emulator, Native AOT
   sqlserver-aot     Chatter.Samples.SqlServer.Aot, Service Broker and change feed, Native AOT
-  ef-aot            Chatter.Samples.EntityFramework.Aot, EF Core Unit of Work, Native AOT
+  ef-aot            Chatter.Samples.EntityFramework.Aot, EF Core Outbox, Inbox, Unit of Work, purge, Native AOT
   down              stop all sample infrastructure
 USAGE
 }

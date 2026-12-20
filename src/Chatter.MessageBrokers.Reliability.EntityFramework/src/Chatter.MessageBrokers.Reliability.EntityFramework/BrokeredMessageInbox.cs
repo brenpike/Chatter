@@ -4,6 +4,7 @@ using Chatter.MessageBrokers.Reliability.Inbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -109,7 +110,9 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             // residual, with root cause, bounds and why pinning a collation here was rejected, under "the store's
             // collation, not the application, decides message-id equality" in
             // docs/adr/0026-the-relational-inbox-decides-expiry-at-receive-so-purge-timing-cannot-suppress-a-legitimate-message.md.
-            var existingMarker = await _inbox.FindAsync(new object[] { messageId }, cancellationToken).ConfigureAwait(false);
+            var existingMarker = AotSql.IsUsed(_context)
+                ? await FindWithAotSql(messageId, cancellationToken).ConfigureAwait(false)
+                : await _inbox.FindAsync(new object[] { messageId }, cancellationToken).ConfigureAwait(false);
 
             if (existingMarker != null && IsHandledWithinTheDeduplicationWindow(existingMarker))
             {
@@ -231,6 +234,11 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         {
             var deduplicationWindow = _retentionOptions.InboxDeduplicationWindow;
 
+            if (AotSql.IsUsed(_context))
+            {
+                return HasBeenReceivedWithAotSql(messageId, deduplicationWindow, cancellationToken);
+            }
+
             if (!deduplicationWindow.HasValue)
             {
                 return _inbox.AnyAsync(m => m.MessageId == messageId && m.ReceivedByInboxAtUtc != null, cancellationToken);
@@ -260,6 +268,34 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         // window - the default - never expires a handled marker. Oracles:
         // MustSkipHandlerForAnyExistingMarkerWhenDeduplicationWindowIsUnset and
         // MustInvokeHandlerAndRefreshTheMarkerWhenDeduplicationWindowHasElapsed.
+        // Find looks in the change tracker before the store, and tracks what it reads.
+        private async Task<InboxMessage> FindWithAotSql(string messageId, CancellationToken cancellationToken)
+        {
+            var tracked = _inbox.Local.FindEntryUntyped(new object[] { messageId })?.Entity;
+            if (tracked is not null)
+            {
+                return tracked;
+            }
+
+            var sql = new AotSql(_context, typeof(InboxMessage));
+            var key = sql.KeyProperty;
+            var rows = await sql.QueryAsync($"WHERE {sql.Column(key)} = {sql.Parameter(key, messageId)}", null, cancellationToken).ConfigureAwait(false);
+            return sql.Materialize(rows, AotSql.ToInboxMessage, track: true).FirstOrDefault();
+        }
+
+        private async Task<bool> HasBeenReceivedWithAotSql(string messageId, TimeSpan? deduplicationWindow, CancellationToken cancellationToken)
+        {
+            var sql = new AotSql(_context, typeof(InboxMessage));
+            var received = sql.Column(nameof(InboxMessage.ReceivedByInboxAtUtc));
+            var where = $"WHERE {sql.Column(nameof(InboxMessage.MessageId))} = {sql.Parameter(nameof(InboxMessage.MessageId), messageId)} AND {received} IS NOT NULL";
+            if (deduplicationWindow.HasValue)
+            {
+                where += $" AND {received} >= {sql.Parameter(nameof(InboxMessage.ReceivedByInboxAtUtc), DateTime.UtcNow - deduplicationWindow.Value)}";
+            }
+
+            return (await sql.QueryAsync(where, 1, cancellationToken).ConfigureAwait(false)).Count > 0;
+        }
+
         private bool IsHandledWithinTheDeduplicationWindow(InboxMessage marker)
         {
             if (!marker.ReceivedByInboxAtUtc.HasValue)

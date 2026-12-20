@@ -21,6 +21,7 @@ This package replaces the in-memory Inbox and Outbox of [Chatter.MessageBrokers]
 - [Unit of Work](#unit-of-work)
 - [Retention purge](#retention-purge)
 - [Database schema](#database-schema)
+- [Native AOT](#native-aot)
 - [Configuration](#configuration)
 - [Diagnostics](#diagnostics)
 - [Upgrading](#upgrading)
@@ -38,6 +39,7 @@ This package replaces the in-memory Inbox and Outbox of [Chatter.MessageBrokers]
 - **Multi-host draining**: a drain claims each row inside its own transaction before it publishes it, so drains on several hosts wait on that row's lock; see [Several hosts on one database](#several-hosts-on-one-database).
 - **Retention purge**: an optional hosted service deletes expired Inbox markers and processed Outbox rows in bounded batches.
 - **Opt-in poll index**: a separate configuration adds an index for the Outbox poll when you want one.
+- **Native AOT**: the Inbox, Outbox, Unit of Work and retention purge run in a Native AOT application; see [Native AOT](#native-aot).
 
 ## Installation
 
@@ -401,6 +403,14 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 ```
 
 It adds one non-unique, unfiltered index over (`ProcessedFromOutboxAtUtc`, `SentToOutboxAtUtc`), which works on any provider. It does not include `NextAttemptAtUtc`.
+
+## Native AOT
+
+EF Core precompiles only the queries in the application it publishes, not the queries inside this package. When dynamic code is not supported, as in a Native AOT application, the Inbox, the Outbox and the retention purge run their queries as SQL that the package builds from your model's table, schema and column names. That SQL runs through your `DbContext`, in its current transaction and with its execution strategy, and it uses the value converters of your mapping. Under the JIT the package runs its LINQ queries.
+
+Your application must still meet EF Core's own Native AOT requirements: set `EFOptimizeContext` to generate a compiled model and precompiled queries for the queries in your own code. The [EF Core Native AOT sample](https://github.com/brenpike/Chatter/blob/master/samples/README.md#chattersamplesentityframeworkaot) shows a complete setup. EF Core's Native AOT support is experimental.
+
+> **Important:** Under Native AOT the package limits rows with `TOP` on SQL Server and with `LIMIT` on other relational providers. A provider that supports neither, such as Oracle, does not work under Native AOT. A non-relational provider, such as EF Core InMemory, has no SQL path and does not work under Native AOT.
 
 ## Configuration
 

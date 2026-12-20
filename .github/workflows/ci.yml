@@ -133,6 +133,10 @@ jobs:
         run: dotnet build Chatter.sln -c Release --no-restore
       - name: Integration test (all adapters)
         run: dotnet test Chatter.sln -c Release --no-build --filter 'Category=Integration'
+      # Native AOT runs the EF Core reliability queries as raw SQL. This switch runs every EF test, unit and
+      # integration, through that path under the JIT.
+      - name: EF Core reliability tests through the Native AOT SQL path
+        run: dotnet test src/Chatter.MessageBrokers.Reliability.EntityFramework/tests/Chatter.MessageBrokers.Reliability.EntityFramework.Tests.csproj -c Release --no-restore -p:ChatterEfRawSql=true
 
   aot-smoke:
     name: aot smoke (native AOT, net10.0)

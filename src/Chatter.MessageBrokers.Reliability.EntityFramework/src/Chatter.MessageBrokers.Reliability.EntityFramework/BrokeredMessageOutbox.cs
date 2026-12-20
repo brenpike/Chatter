@@ -127,6 +127,11 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         public async Task<IEnumerable<OutboxMessage>> GetUnprocessedMessagesFromOutbox(CancellationToken cancellationToken = default)
         {
             var now = DateTime.UtcNow;
+            if (AotSql.IsUsed(_context))
+            {
+                return await GetUnprocessedMessagesWithAotSql(now, cancellationToken).ConfigureAwait(false);
+            }
+
             var outbox = _context.Set<OutboxMessage>();
             var selectable = outbox.Where(message => message.ProcessedFromOutboxAtUtc == null
                                                      && (message.NextAttemptAtUtc == null || message.NextAttemptAtUtc <= now));
@@ -160,6 +165,15 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
         /// </remarks>
         public async Task<IEnumerable<OutboxMessage>> GetUnprocessedBatch(Guid batchId, CancellationToken cancellationToken = default)
         {
+            if (AotSql.IsUsed(_context))
+            {
+                var sql = new AotSql(_context, typeof(OutboxMessage));
+                var rows = await sql.QueryAsync($"WHERE {sql.Column(nameof(OutboxMessage.ProcessedFromOutboxAtUtc))} IS NULL AND {sql.Column(nameof(OutboxMessage.BatchId))} = {sql.Parameter(nameof(OutboxMessage.BatchId), batchId)}",
+                                                null,
+                                                cancellationToken).ConfigureAwait(false);
+                return sql.Materialize(rows, AotSql.ToOutboxMessage, Tracks);
+            }
+
             var outbox = _context.Set<OutboxMessage>();
             return await outbox.Where(message => message.ProcessedFromOutboxAtUtc == null && message.BatchId == batchId).ToListAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -266,6 +280,15 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
 
             var outboxMessageId = outboxMessage.Id;
 
+            if (AotSql.IsUsed(_context))
+            {
+                var sql = new AotSql(_context, typeof(OutboxMessage));
+                var attempts = sql.Column(nameof(OutboxMessage.DispatchAttempts));
+                return sql.ExecuteAsync($"UPDATE {sql.Table} SET {attempts} = {attempts} + 1, {sql.Column(nameof(OutboxMessage.NextAttemptAtUtc))} = {sql.Parameter(nameof(OutboxMessage.NextAttemptAtUtc), nextAttemptAtUtc)} "
+                                        + $"WHERE {sql.Column(nameof(OutboxMessage.Id))} = {sql.Parameter(nameof(OutboxMessage.Id), outboxMessageId)}",
+                                        cancellationToken);
+            }
+
             return _context.Set<OutboxMessage>()
                            .Where(message => message.Id == outboxMessageId)
                            .ExecuteUpdateAsync(setters => setters
@@ -362,7 +385,9 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
 
             var outboxMessageId = outboxMessage.Id;
 
-            var claimedRows = await _context.Set<OutboxMessage>()
+            var claimedRows = AotSql.IsUsed(_context)
+                ? await ClaimWithAotSql(outboxMessageId, observedNextAttemptAtUtc, claimedNextAttemptAtUtc, cancellationToken).ConfigureAwait(false)
+                : await _context.Set<OutboxMessage>()
                                             .Where(message => message.Id == outboxMessageId
                                                               && message.ProcessedFromOutboxAtUtc == null
                                                               && message.NextAttemptAtUtc == observedNextAttemptAtUtc)
@@ -379,6 +404,33 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
             outboxMessage.NextAttemptAtUtc = claimedNextAttemptAtUtc;
 
             return true;
+        }
+
+        private bool Tracks => _context.ChangeTracker.QueryTrackingBehavior == QueryTrackingBehavior.TrackAll;
+
+        private async Task<IEnumerable<OutboxMessage>> GetUnprocessedMessagesWithAotSql(DateTime now, CancellationToken cancellationToken)
+        {
+            var sql = new AotSql(_context, typeof(OutboxMessage));
+            var next = sql.Column(nameof(OutboxMessage.NextAttemptAtUtc));
+            var where = $"WHERE {sql.Column(nameof(OutboxMessage.ProcessedFromOutboxAtUtc))} IS NULL AND ({next} IS NULL OR {next} <= {sql.Parameter(nameof(OutboxMessage.NextAttemptAtUtc), now)})";
+            if (_outboxMaxDispatchAttempts is int maxDispatchAttempts)
+            {
+                where += $" AND {sql.Column(nameof(OutboxMessage.DispatchAttempts))} < {sql.Parameter(nameof(OutboxMessage.DispatchAttempts), maxDispatchAttempts)}";
+            }
+
+            var rows = await sql.QueryAsync($"{where} ORDER BY {sql.Column(nameof(OutboxMessage.SentToOutboxAtUtc))}", _outboxPollBatchSize, cancellationToken).ConfigureAwait(false);
+            return sql.Materialize(rows, AotSql.ToOutboxMessage, Tracks);
+        }
+
+        private Task<int> ClaimWithAotSql(int outboxMessageId, DateTime? observedNextAttemptAtUtc, DateTime claimedNextAttemptAtUtc, CancellationToken cancellationToken)
+        {
+            var sql = new AotSql(_context, typeof(OutboxMessage));
+            var next = sql.Column(nameof(OutboxMessage.NextAttemptAtUtc));
+            var observed = observedNextAttemptAtUtc is null ? $"{next} IS NULL" : $"{next} = {sql.Parameter(nameof(OutboxMessage.NextAttemptAtUtc), observedNextAttemptAtUtc)}";
+            return sql.ExecuteAsync($"UPDATE {sql.Table} SET {next} = {sql.Parameter(nameof(OutboxMessage.NextAttemptAtUtc), claimedNextAttemptAtUtc)} "
+                                    + $"WHERE {sql.Column(nameof(OutboxMessage.Id))} = {sql.Parameter(nameof(OutboxMessage.Id), outboxMessageId)} "
+                                    + $"AND {sql.Column(nameof(OutboxMessage.ProcessedFromOutboxAtUtc))} IS NULL AND {observed}",
+                                    cancellationToken);
         }
 
         public async Task SendToOutbox(IEnumerable<OutboundBrokeredMessage> outboundBrokeredMessages, TransactionContext transactionContext, CancellationToken cancellationToken = default)
@@ -434,6 +486,31 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                         // masking on tomorrow's.
                         try
                         {
+                            object processedTime;
+                            object messageId;
+                            if (AotSql.IsUsed(_context))
+                            {
+                                var sql = new AotSql(_context, typeof(OutboxMessage));
+                                var key = sql.KeyProperty;
+                                var rows = await sql.QueryAsync($"WHERE {sql.Column(key)} = {sql.Parameter(key, entry.Property(key).CurrentValue)}", null, cancellationToken).ConfigureAwait(false);
+                                if (rows.Count == 0)
+                                {
+                                    _logger.LogWarning(ce, "Conflicted outbox message row was deleted from the outbox, nothing to resync");
+                                    continue;
+                                }
+
+                                processedTime = rows[0][nameof(OutboxMessage.ProcessedFromOutboxAtUtc)];
+                                messageId = rows[0][nameof(OutboxMessage.Id)];
+                                _logger.LogWarning(ce, $"Outbox message with id '{messageId}' was already processed at '{processedTime}'");
+
+                                foreach (var column in rows[0])
+                                {
+                                    entry.OriginalValues[column.Key] = column.Value;
+                                }
+                                entry.State = EntityState.Unchanged;
+                                continue;
+                            }
+
                             var dbVal = await entry.GetDatabaseValuesAsync(cancellationToken).ConfigureAwait(false);
                             if (dbVal is null)
                             {
@@ -441,8 +518,8 @@ namespace Chatter.MessageBrokers.Reliability.EntityFramework
                                 continue;
                             }
 
-                            var processedTime = dbVal[nameof(OutboxMessage.ProcessedFromOutboxAtUtc)];
-                            var messageId = dbVal[nameof(OutboxMessage.Id)];
+                            processedTime = dbVal[nameof(OutboxMessage.ProcessedFromOutboxAtUtc)];
+                            messageId = dbVal[nameof(OutboxMessage.Id)];
 
                             _logger.LogWarning(ce, $"Outbox message with id '{messageId}' was already processed at '{processedTime}'");
 
