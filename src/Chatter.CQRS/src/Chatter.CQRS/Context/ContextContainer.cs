@@ -36,7 +36,7 @@ namespace Chatter.CQRS.Context
         /// <returns>The context of <typeparamref name="T"/> if found in the container</returns>
         /// If this context container was created with inherited context, the inherited context will also be searched for context of <typeparamref name="T"/>
         public T Get<T>() 
-            => Get<T>(typeof(T).FullName);
+            => Get<T>(TypeKey<T>.Name);
 
         /// <summary>
         /// Get context of <typeparamref name="T"/> from container.
@@ -80,7 +80,7 @@ namespace Chatter.CQRS.Context
         /// set to <see cref="default{T}"/>.
         /// </remarks>
         public bool TryGet<T>(out T result)
-            => TryGet(typeof(T).FullName, out result);
+            => TryGet(TypeKey<T>.Name, out result);
 
         /// <summary>
         /// Attempts to get context of <typeparamref name="T"/> from container.
@@ -138,7 +138,7 @@ namespace Chatter.CQRS.Context
         /// <typeparam name="T">The type of context to be included</typeparam>
         /// <param name="t">The context to include</param>
         public void Include<T>(T t) 
-            => Include(typeof(T).FullName, t);
+            => Include(TypeKey<T>.Name, t);
 
         /// <summary>
         /// Includes context of <typeparamref name="T"/> in the container
@@ -207,6 +207,12 @@ namespace Chatter.CQRS.Context
             var createdValue = new T();
             Include(createdValue);
             return createdValue;
+        }
+    
+        // Native AOT rebuilds Type.FullName from metadata on every call; the JIT caches it. Cache it once per type.
+        private static class TypeKey<T>
+        {
+            internal static readonly string Name = typeof(T).FullName;
         }
     }
 }
