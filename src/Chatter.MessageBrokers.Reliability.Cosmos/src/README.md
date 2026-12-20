@@ -21,6 +21,7 @@ This package makes brokered messaging reliable when your state lives in Azure Co
 - [Standalone Inbox Gate](#standalone-inbox-gate)
 - [Configuration](#configuration)
 - [Diagnostics](#diagnostics)
+- [Native AOT](#native-aot)
 - [Related packages](#related-packages)
 - [Learn more](#learn-more)
 - [License](#license)
@@ -641,6 +642,10 @@ builder.Services.AddOpenTelemetry()
 ### Attribute names are data, not API
 
 Instrument and attribute names are emitted data, not a compile-time API, so **they may change in a minor release**. Dashboards and alerts that hard-code them should expect to be revisited; any change is announced in this package's CHANGELOG.
+
+## Native AOT
+
+This package does not run in a trimmed or Native AOT app. The Azure Cosmos DB SDK (`Microsoft.Azure.Cosmos`) fails at runtime when the app is trimmed: it reads its own account and container metadata with reflection-based Newtonsoft.Json, and trimming removes the members it needs. `WithCosmosDocumentReliability`, `WithCosmosInbox` and `AddCosmosOutboxRelay` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or Native AOT app gets a build warning at each call.
 
 ## Related packages
 
