@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'Chatter.Aot.Smoke.Tests/**'
+      - 'samples/**'
       - '.github/workflows/ci.yml'
   push:
     branches: [master]
@@ -15,6 +16,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'Chatter.Aot.Smoke.Tests/**'
+      - 'samples/**'
       - '.github/workflows/ci.yml'
 
 permissions:
@@ -179,6 +181,41 @@ jobs:
             dotnet build "$p" -c Release -tl:false | tee -a build.log
           done
           ! grep -E 'warning IL[0-9]{4}' build.log
+
+  aot-samples:
+    name: aot sample (${{ matrix.sample }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sample:
+          - Chatter.Samples.Cqrs
+          - Chatter.Samples.RabbitMq.Aot
+          - Chatter.Samples.AzureServiceBus.Aot
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Native AOT prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zlib1g-dev
+      # The samples reference the built analyzer DLL directly, so it must exist first.
+      - name: Build Chatter.SourceGenerators
+        run: |
+          dotnet restore src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj --locked-mode
+          dotnet build src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj -c Release --no-restore
+      - name: Publish (Native AOT) and fail on trim or AOT warnings
+        run: |
+          dotnet publish samples/${{ matrix.sample }} -c Release -r linux-x64 -tl:false | tee publish.log
+          ! grep -E 'warning IL[0-9]{4}' publish.log
+      # The other samples need a broker; samples/run.sh runs them locally.
+      - name: Run
+        if: matrix.sample == 'Chatter.Samples.Cqrs'
+        run: samples/${{ matrix.sample }}/bin/Release/net10.0/linux-x64/publish/${{ matrix.sample }}
 
   real-namespace-integration:
     name: integration (azureservicebus real namespace)
