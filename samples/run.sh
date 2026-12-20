@@ -13,6 +13,8 @@ Usage: ./run.sh <demo>
   rabbitmq-explicit Chatter.Samples.RabbitMq, explicit registration, JIT
   rabbitmq-aot      Chatter.Samples.RabbitMq.Aot, RabbitMQ, Native AOT
   asb-aot           Chatter.Samples.AzureServiceBus.Aot, Service Bus emulator, Native AOT
+  sqlserver-aot     Chatter.Samples.SqlServer.Aot, Service Broker and change feed, Native AOT
+  ef-aot            Chatter.Samples.EntityFramework.Aot, EF Core Unit of Work, Native AOT
   down              stop all sample infrastructure
 USAGE
 }
@@ -39,6 +41,13 @@ rabbitmq() {
   wait_healthy rabbitmq
 }
 
+# Starts SQL Server and runs sqlserver-init.sql, which provisions the Service Broker objects and tables.
+sqlserver() {
+  export ACCEPT_EULA=Y
+  docker compose --profile sqlserver up -d --wait sqlserver
+  docker compose --profile sqlserver run --rm sqlserver-init
+}
+
 case "${1:-}" in
   cqrs) aot Chatter.Samples.Cqrs ;;
   rabbitmq-scan) rabbitmq; dotnet run --project "$ROOT/samples/Chatter.Samples.RabbitMq" -- scan ;;
@@ -50,6 +59,8 @@ case "${1:-}" in
     until curl -sf http://localhost:5300/health >/dev/null; do sleep 3; done
     aot Chatter.Samples.AzureServiceBus.Aot
     ;;
+  sqlserver-aot) sqlserver; aot Chatter.Samples.SqlServer.Aot ;;
+  ef-aot) sqlserver; aot Chatter.Samples.EntityFramework.Aot ;;
   down) docker compose --profile '*' down ;;
   *) usage; exit 1 ;;
 esac

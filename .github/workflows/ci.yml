@@ -193,6 +193,8 @@ jobs:
           - Chatter.Samples.Cqrs
           - Chatter.Samples.RabbitMq.Aot
           - Chatter.Samples.AzureServiceBus.Aot
+          - Chatter.Samples.SqlServer.Aot
+          - Chatter.Samples.EntityFramework.Aot
     steps:
       - uses: actions/checkout@v5
       - name: Setup .NET
@@ -208,10 +210,11 @@ jobs:
         run: |
           dotnet restore src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj --locked-mode
           dotnet build src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj -c Release --no-restore
-      - name: Publish (Native AOT) and fail on trim or AOT warnings
+      # Third-party packages (SqlClient, EF Core) report their own trim warnings; only Chatter's and the sample's fail the job.
+      - name: Publish (Native AOT) and fail on Chatter or sample trim or AOT warnings
         run: |
           dotnet publish samples/${{ matrix.sample }} -c Release -r linux-x64 -tl:false | tee publish.log
-          ! grep -E 'warning IL[0-9]{4}' publish.log
+          ! grep -E 'warning IL[0-9]{4}' publish.log | grep -vE '/\.nuget/packages/|ILC : warning IL[0-9]{4}: Microsoft\.'
       # The other samples need a broker; samples/run.sh runs them locally.
       - name: Run
         if: matrix.sample == 'Chatter.Samples.Cqrs'

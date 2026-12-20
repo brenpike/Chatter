@@ -10,6 +10,9 @@ Runnable samples of the Chatter libraries against real infrastructure. Each `*.A
 - [Chatter.Samples.RabbitMq](#chattersamplesrabbitmq)
 - [Chatter.Samples.RabbitMq.Aot](#chattersamplesrabbitmqaot)
 - [Chatter.Samples.AzureServiceBus.Aot](#chattersamplesazureservicebusaot)
+- [SQL Server infrastructure](#sql-server-infrastructure)
+- [Chatter.Samples.SqlServer.Aot](#chattersamplessqlserveraot)
+- [Chatter.Samples.EntityFramework.Aot](#chattersamplesentityframeworkaot)
 
 ## Registration paths
 
@@ -30,7 +33,7 @@ Paths 2 and 3 mix. Under Native AOT, also:
 
 `./run.sh <demo>` starts the infrastructure the demo needs, then publishes and runs it. `./run.sh` with no argument lists the demos. `./run.sh down` stops the infrastructure.
 
-The infrastructure in `docker-compose.yml` is for local development only. It uses the RabbitMQ `guest` user and fixed emulator passwords.
+The infrastructure in `docker-compose.yml` is for local development only. It uses the RabbitMQ `guest` user, fixed SQL Server and emulator passwords, and `TrustServerCertificate=true`.
 
 ## Chatter.Samples.Cqrs
 
@@ -89,3 +92,46 @@ Native AOT against the Azure Service Bus emulator. It covers three receiver kind
 ```
 
 A successful run prints `[success] queue, topic subscription and session queue all received` and exits `0`.
+
+## SQL Server infrastructure
+
+The SQL Server samples share one container, in the `sqlserver` compose profile. `sqlserver-init.sql` creates the `ChatterSamples` database, enables Service Broker, and creates the message type, contract, queues, services and tables. Chatter.MessageBrokers.SqlServiceBroker provisions nothing itself. The script is safe to run again. Set `CHATTER_SAMPLES_SQL` to use another server.
+
+The `//Chatter` contract lists `[DEFAULT]` as well as `[//Chatter/BrokeredMessage]`. The change feed uses an existing `//Chatter` contract, and its trigger sends `DEFAULT` messages.
+
+When a host stops during a Service Broker receive, the receiver logs the cancelled receive as an error. The samples print `[success]` before they stop.
+
+## Chatter.Samples.SqlServer.Aot
+
+SQL Server Service Broker and the SQL change feed in one Native AOT binary:
+
+1. **Service Broker.** `PlaceOrder` goes through `IBrokeredMessageDispatcher` to `Samples_Orders_Service`. `SendOptions` sets the initiator service, the `//Chatter` contract and the Chatter message type. `AddQueueReceiver<PlaceOrder>` receives it from `Samples_Orders_Queue`.
+2. **Change feed.** `AddSqlChangeFeed<OrderRow>` watches `dbo.Orders`. `UseChangeFeedSqlMigrationsAsync<OrderRow>()` creates its queue, service, trigger and stored procedures at startup. The sample inserts a row and receives `RowInsertedEvent<OrderRow>`.
+
+The `JsonSerializerContext` declares `PlaceOrder` and `ProcessChangeFeedCommand<OrderRow>`, the change feed's message body. A host has one Service Broker transport, so `AddSqlServiceBrokerOptions` uses the change feed's conversation lifetime (`int.MaxValue`). The transport refuses other values as divergent options.
+
+```bash
+./run.sh sqlserver-aot
+```
+
+A successful run prints `[success] Service Broker round trip and change feed event complete` and exits `0`.
+
+## Chatter.Samples.EntityFramework.Aot
+
+The Chatter.MessageBrokers.Reliability.EntityFramework Unit of Work under Native AOT. `CreateShipment` goes over Service Broker to this process. Its handler adds a `Shipment` and does not call `SaveChangesAsync`. `WithUnitOfWorkBehavior<SamplesDbContext>()` saves and commits it. The sample then reads the row back.
+
+Under Native AOT, EF Core needs a compiled model and precompiled queries:
+
+- The csproj sets `EFOptimizeContext`, which generates both on publish.
+- The csproj adds `Microsoft.EntityFrameworkCore.GeneratedInterceptors` to `InterceptorsNamespaces`.
+- EF Core marks the `DbContext` constructor `RequiresUnreferencedCode` and `RequiresDynamicCode`, so `SamplesDbContext` suppresses both on its constructor.
+
+EF Core's Native AOT support is experimental.
+
+```bash
+./run.sh ef-aot
+```
+
+A successful run prints `[success] Unit of Work committed shipment=...` and exits `0`.
+
+> **Important:** The Inbox, the Outbox and the retention purge do not work under Native AOT. Their LINQ queries are inside Chatter.MessageBrokers.Reliability.EntityFramework, and EF Core precompiles only the queries in the application it publishes. Under Native AOT the Outbox poller fails with `InvalidOperationException: Query wasn't precompiled and dynamic code isn't supported with NativeAOT.` The Unit of Work runs no LINQ query.
