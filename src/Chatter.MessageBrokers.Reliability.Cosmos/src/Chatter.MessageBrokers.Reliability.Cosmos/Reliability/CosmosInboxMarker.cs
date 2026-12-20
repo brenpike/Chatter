@@ -177,7 +177,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
                 [IdField] = Id,
                 [DiscriminatorField] = CosmosItemId.InboxKind,
                 [MessageIdField] = MessageId,
-                [ReceivedAtUtcField] = JsonNode.Parse(JsonSerializer.Serialize(ReceivedAtUtc, ChatterJson.Options)),
+                [ReceivedAtUtcField] = JsonNode.Parse(ChatterJson.Serialize(ReceivedAtUtc)),
             };
 
             // Optional dedup-window TTL (#253, ADR-0009 D3): stamp the Cosmos-reserved ttl field ONLY when a positive

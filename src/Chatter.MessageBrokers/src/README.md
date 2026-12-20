@@ -21,6 +21,7 @@ This package receives messages from a message broker and dispatches them to your
 - [Serialization](#serialization)
 - [Reliability](#reliability)
 - [Recovery](#recovery)
+- [Native AOT](#native-aot)
 - [Configuration](#configuration)
 - [Diagnostics](#diagnostics)
 - [Related packages](#related-packages)
@@ -529,6 +530,38 @@ Circuit state lives in `ICircuitBreakerStateStore` (in-memory by default). A cus
 - **Poisoned message.** A body that cannot be deserialized raises `PoisonedMessageException`, and the message is deadlettered.
 - **Critical Failure.** A `CriticalReceiverException` stops the receiver and raises a Critical Failure through `ICriticalFailureNotifier`. The default dispatches a `CriticalFailureEvent` in-process, so implement `IMessageHandler<CriticalFailureEvent>` to alert or restart.
 - **Settlement.** Each acknowledge, reject or deadletter reports a Settlement Outcome of `Settled`, `NotRequired` or `Failed`. A transport with nothing to acknowledge reports `NotRequired`, which is not the same as `Failed`.
+
+## Native AOT
+
+`AddMessageBrokers` scans assemblies for `[BrokeredMessage]` types, which is not trim-safe. For a Native AOT or trimmed app, register Chatter, the message brokers and each Receiver explicitly, and give the JSON serializer source-generated metadata for your message types:
+
+```csharp
+using System.Text.Json.Serialization;
+
+[JsonSerializable(typeof(PlaceOrder))]
+[JsonSerializable(typeof(OrderPlaced))]
+internal partial class MessagesJsonContext : JsonSerializerContext;
+```
+
+```csharp
+builder.Services.AddChatterCqrsWithExplicitHandlers(builder.Configuration)
+    .AddMessageBrokersWithExplicitReceivers()
+    .WithAotJsonSerialization(MessagesJsonContext.Default);
+
+builder.Services.AddCommandHandler<PlaceOrder, PlaceOrderHandler>();
+builder.Services.AddReceiver<PlaceOrder>("orders", errorQueuePath: "orders-errors");
+```
+
+Instead of one `AddReceiver` call per message, you can call `Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll(builder.Services)`. The source generator that `Chatter.CQRS` adds emits it for every `[BrokeredMessage]` type in your project.
+
+`WithAotJsonSerialization` puts your context ahead of the metadata Chatter carries for its own types. When reflection-based serialization is off, as it is under Native AOT, Chatter uses only this source-generated metadata, and the host fails to start with `InvalidOperationException` if no context was added. With reflection on, serialization is unchanged.
+
+Under Native AOT:
+
+- Every message body type must be declared on a context. An undeclared type throws `NotSupportedException` when it is serialized.
+- A message type whose setter or parameterless constructor is private cannot be read. Make the member public or internal, or add a `[JsonConstructor]`.
+- A message-context header value must be a numeric type, `bool`, `string`, `Guid`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `byte[]`, `JsonObject`, `Dictionary<string, object>`, `List<object>`, or a type on your context.
+
 
 ## Configuration
 

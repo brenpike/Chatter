@@ -8,7 +8,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Receiving
     {
         public static CommandPipelineBuilder WithTransactionScopeSupressionBehavior(this CommandPipelineBuilder pipelineBuilder)
         {
-            pipelineBuilder.WithBehavior(typeof(TransactionScopeSupressionBehavior<>));
+            pipelineBuilder.Services.AddOpenGenericCommandBehavior(typeof(TransactionScopeSupressionBehavior<>));
 
             pipelineBuilder.Services.MoveServiceDescriptorBefore(typeof(TransactionScopeSupressionBehavior<>), typeof(OutboxProcessingBehavior<>));
 

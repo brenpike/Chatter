@@ -158,7 +158,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
                 destination: message.Destination,
                 messageBody: message.Stringify(),
                 messageContentType: message.ContentType,
-                serializedMessageContext: JsonSerializer.Serialize(message.MessageContext, ChatterJson.Options));
+                serializedMessageContext: ChatterJson.Serialize(message.MessageContext));
         }
 
         /// <summary>

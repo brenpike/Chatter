@@ -14,8 +14,8 @@ namespace Chatter.MessageBrokers
             ArgumentNullException.ThrowIfNull(body);
 
             return Utf8.IsValid(body)
-                ? JsonSerializer.Deserialize<TBody>(body.AsSpan(), ChatterJson.Options)
-                : JsonSerializer.Deserialize<TBody>(Stringify(body), ChatterJson.Options);
+                ? JsonSerializer.Deserialize(body.AsSpan(), ChatterJson.TypeInfo<TBody>())
+                : JsonSerializer.Deserialize(Stringify(body), ChatterJson.TypeInfo<TBody>());
         }
 
         public byte[] Convert(object body)
@@ -26,8 +26,8 @@ namespace Chatter.MessageBrokers
 
         public string Stringify(object body)
             => body is null
-                ? JsonSerializer.Serialize<object>(null, ChatterJson.Options)
-                : JsonSerializer.Serialize(body, body.GetType(), ChatterJson.Options);
+                ? "null"
+                : JsonSerializer.Serialize(body, ChatterJson.TypeInfo(body.GetType()));
 
         public byte[] GetBytes(string body)
             => Encoding.UTF8.GetBytes(body);

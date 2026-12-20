@@ -48,7 +48,7 @@ namespace Chatter.MessageBrokers
 
             // INVARIANT: serialize the RUNTIME type (not typeof(object)) so STJ resolves a different
             // converter — no self-reentry/stack-overflow — and emits byte-identical output to today.
-            JsonSerializer.Serialize(writer, value, runtimeType, options);
+            JsonSerializer.Serialize(writer, value, options.GetTypeInfo(runtimeType));
         }
     }
 }

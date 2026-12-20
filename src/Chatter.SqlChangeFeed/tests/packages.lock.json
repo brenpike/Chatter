@@ -750,7 +750,7 @@
       "chatter.sqlchangefeed": {
         "type": "Project",
         "dependencies": {
-          "Chatter.MessageBrokers.SqlServiceBroker": "[0.18.0, )",
+          "Chatter.MessageBrokers.SqlServiceBroker": "[0.18.1, )",
           "Microsoft.Data.SqlClient": "[7.1.1, )",
           "System.Security.Cryptography.Pkcs": "[10.0.13, )"
         }

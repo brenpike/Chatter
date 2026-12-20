@@ -5,6 +5,7 @@ using Chatter.MessageBrokers.SqlServiceBroker.Configuration;
 using Chatter.SqlChangeFeed.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -46,6 +47,8 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
         /// <param name="databaseName">Optional. The database containing the table to watch. If not specified, Database or InitialCatalog of the connectionString will be used.</param>
         /// <param name="tableName">The name of the table to watch</param>
         /// <param name="optionsBuilder">An optional builder allowing more complex change feed configuration</param>
+        [RequiresUnreferencedCode("Closes the generic AddSqlChangeFeed<TRowChangedData> over a runtime row type. Use AddSqlChangeFeed<TRowChangedData> under Native AOT.")]
+        [RequiresDynamicCode("Closes the generic AddSqlChangeFeed<TRowChangedData> over a runtime row type. Use AddSqlChangeFeed<TRowChangedData> under Native AOT.")]
         public static IChatterBuilder AddSqlChangeFeed(this IChatterBuilder builder,
                                                        Type rowChangedDataType,
                                                        string connectionString,
@@ -75,7 +78,7 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
         /// <param name="tableName">The name of the table to watch</param>
         /// <param name="optionsBuilder">An optional builder allowing more complex change feed configuration</param>
         /// <returns><see cref="IChatterBuilder"/></returns>
-        public static IChatterBuilder AddSqlChangeFeed<TRowChangedData>(this IChatterBuilder builder,
+        public static IChatterBuilder AddSqlChangeFeed<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TRowChangedData>(this IChatterBuilder builder,
                                                                           string connectionString,
                                                                           string databaseName,
                                                                           string tableName,
@@ -116,7 +119,7 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
             return (options, ChangeFeedObjectNames.DeriveFrom(rowChangedDataType, options));
         }
 
-        private static void ConfigureChangeFeedTransport<TRowChangedData>(SqlServiceBrokerOptionsBuilder ssbBuilder, SqlChangeFeedOptions options, ChangeFeedObjectNames objectNames)
+        private static void ConfigureChangeFeedTransport<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TRowChangedData>(SqlServiceBrokerOptionsBuilder ssbBuilder, SqlChangeFeedOptions options, ChangeFeedObjectNames objectNames)
             where TRowChangedData : class, IMessage, new()
         {
             void RegisterSqlDependencyManager(IServiceCollection services)
@@ -151,7 +154,12 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
         /// <returns></returns>
         [Obsolete("Blocking on the asynchronous installation risks deadlocking a caller with a single-threaded SynchronizationContext. Use UseChangeFeedSqlMigrationsAsync instead.")]
         public static IServiceProvider UseChangeFeedSqlMigrations<TRowChangedData>(this IServiceProvider provider, CancellationToken token = default)
-            => provider.UseChangeFeedSqlMigrations(typeof(TRowChangedData), token);
+            where TRowChangedData : class, IMessage, new()
+        {
+            using var scope = provider.CreateScope();
+            InstallBlocking(scope.ServiceProvider.GetRequiredService<ISqlDependencyManager<TRowChangedData>>(), typeof(TRowChangedData), token);
+            return provider;
+        }
 
         /// <summary>
         /// Deploys the SQL and SQL Service Broker dependencies required for table changes to be emitted
@@ -160,11 +168,17 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
         /// <param name="rowChangedDataType">The row type to use Sql migrations for</param>
         /// <param name="token">A token to observe while waiting for the migration to complete</param>
         [Obsolete("Blocking on the asynchronous installation risks deadlocking a caller with a single-threaded SynchronizationContext. Use UseChangeFeedSqlMigrationsAsync instead.")]
+        [RequiresUnreferencedCode(ClosesDependencyManagerMessage)]
+        [RequiresDynamicCode(ClosesDependencyManagerMessage)]
         public static IServiceProvider UseChangeFeedSqlMigrations(this IServiceProvider provider, Type rowChangedDataType, CancellationToken token = default)
         {
             using var scope = provider.CreateScope();
-            var sdm = (ISqlDependencyManager)scope.ServiceProvider.GetRequiredService(typeof(ISqlDependencyManager<>).MakeGenericType(rowChangedDataType));
+            InstallBlocking(ResolveDependencyManager(scope.ServiceProvider, rowChangedDataType), rowChangedDataType, token);
+            return provider;
+        }
 
+        private static void InstallBlocking(ISqlDependencyManager sdm, Type rowChangedDataType, CancellationToken token)
+        {
             var objectNames = ChangeFeedObjectNames.DeriveFrom(rowChangedDataType, sdm.Options);
 
             // INVARIANT: the installation is started on the thread pool so its awaits capture no ambient
@@ -180,8 +194,6 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
                                                       objectNames.ConversationDeadLetterQueueName,
                                                       objectNames.ConversationDeadLetterServiceName,
                                                       token)).GetAwaiter().GetResult();
-
-            return provider;
         }
 
         /// <summary>
@@ -191,8 +203,12 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
         /// <param name="provider">The service provider</param>
         /// <param name="token">A token to observe while waiting for the migration to complete</param>
         /// <returns>A task that completes when the migration has finished</returns>
-        public static Task UseChangeFeedSqlMigrationsAsync<TRowChangedData>(this IServiceProvider provider, CancellationToken token = default)
-            => provider.UseChangeFeedSqlMigrationsAsync(typeof(TRowChangedData), token);
+        public static async Task UseChangeFeedSqlMigrationsAsync<TRowChangedData>(this IServiceProvider provider, CancellationToken token = default)
+            where TRowChangedData : class, IMessage, new()
+        {
+            using var scope = provider.CreateScope();
+            await InstallAsync(scope.ServiceProvider.GetRequiredService<ISqlDependencyManager<TRowChangedData>>(), typeof(TRowChangedData), token).ConfigureAwait(false);
+        }
 
         /// <summary>
         /// Asynchronously deploys the SQL and SQL Service Broker dependencies required for table changes to be emitted
@@ -201,21 +217,33 @@ namespace Chatter.SqlChangeFeed.DependencyInjection
         /// <param name="rowChangedDataType">The row type to use Sql migrations for</param>
         /// <param name="token">A token to observe while waiting for the migration to complete</param>
         /// <returns>A task that completes when the migration has finished</returns>
+        [RequiresUnreferencedCode(ClosesDependencyManagerMessage)]
+        [RequiresDynamicCode(ClosesDependencyManagerMessage)]
         public static async Task UseChangeFeedSqlMigrationsAsync(this IServiceProvider provider, Type rowChangedDataType, CancellationToken token = default)
         {
             using var scope = provider.CreateScope();
-            var sdm = (ISqlDependencyManager)scope.ServiceProvider.GetRequiredService(typeof(ISqlDependencyManager<>).MakeGenericType(rowChangedDataType));
+            await InstallAsync(ResolveDependencyManager(scope.ServiceProvider, rowChangedDataType), rowChangedDataType, token).ConfigureAwait(false);
+        }
 
+        private const string ClosesDependencyManagerMessage = "Closes ISqlDependencyManager<> over a runtime row type. Use the UseChangeFeedSqlMigrations<TRowChangedData> overloads under Native AOT.";
+
+        [RequiresUnreferencedCode(ClosesDependencyManagerMessage)]
+        [RequiresDynamicCode(ClosesDependencyManagerMessage)]
+        private static ISqlDependencyManager ResolveDependencyManager(IServiceProvider services, Type rowChangedDataType)
+            => (ISqlDependencyManager)services.GetRequiredService(typeof(ISqlDependencyManager<>).MakeGenericType(rowChangedDataType));
+
+        private static Task InstallAsync(ISqlDependencyManager sdm, Type rowChangedDataType, CancellationToken token)
+        {
             var objectNames = ChangeFeedObjectNames.DeriveFrom(rowChangedDataType, sdm.Options);
 
-            await sdm.InstallSqlDependencies(objectNames.InstallChangeFeedStoredProcName,
+            return sdm.InstallSqlDependencies(objectNames.InstallChangeFeedStoredProcName,
                                              objectNames.UninstallChangeFeedStoredProcName,
                                              objectNames.ConversationQueueName,
                                              objectNames.ConversationServiceName,
                                              objectNames.ConversationTriggerName,
                                              objectNames.ConversationDeadLetterQueueName,
                                              objectNames.ConversationDeadLetterServiceName,
-                                             token).ConfigureAwait(false);
+                                             token);
         }
     }
 }

@@ -201,7 +201,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
         {
             IReadOnlyList<JsonElement> partitionKeyValues = CosmosPartitionKeyStamping.RecoverPartitionKeyValues(partitionKey, _partitionKeyPath);
             JsonObject document = marker.ToJsonObject(_partitionKeyPath, partitionKeyValues, _markerTimeToLive);
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, ChatterJson.Options);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, ChatterJson.TypeInfo<JsonObject>());
             return new MemoryStream(bytes, writable: false);
         }
 

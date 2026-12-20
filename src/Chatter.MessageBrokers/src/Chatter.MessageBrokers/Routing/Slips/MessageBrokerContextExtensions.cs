@@ -62,7 +62,7 @@ namespace Chatter.MessageBrokers.Routing.Slips
                 // MaterializingObjectConverter on ChatterJson.Options, so callers that set
                 // slip.Attachments["foo"] = "bar" and read it back as string/int after
                 // TryGetRoutingSlip don't hit cast failures — no per-seam materialization needed.
-                deserializedSlip = JsonSerializer.Deserialize<RoutingSlip>(serializedSlip, ChatterJson.Options);
+                deserializedSlip = JsonSerializer.Deserialize(serializedSlip, ChatterJson.TypeInfo<RoutingSlip>());
             }
             catch (JsonException e)
             {

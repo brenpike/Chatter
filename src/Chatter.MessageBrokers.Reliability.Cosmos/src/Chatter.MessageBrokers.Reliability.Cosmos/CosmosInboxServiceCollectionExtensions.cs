@@ -114,7 +114,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     markerTimeToLive,
                     readBackMaxAttempts,
                     readBackInterval));
-            pipelineBuilder.WithBehavior(typeof(InboxBehavior<>));
+            pipelineBuilder.Services.AddOpenGenericCommandBehavior(typeof(InboxBehavior<>));
 
             return pipelineBuilder;
         }

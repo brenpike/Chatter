@@ -7,7 +7,7 @@ namespace Chatter.MessageBrokers.Routing.Slips
     {
         public static SendOptions WithRoutingSlip(this SendOptions options, RoutingSlip slip)
         {
-            var serializedRoutingSlip = JsonSerializer.Serialize(slip, ChatterJson.Options);
+            var serializedRoutingSlip = JsonSerializer.Serialize(slip, ChatterJson.TypeInfo<RoutingSlip>());
             options.WithMessageContext(MessageContext.RoutingSlip, serializedRoutingSlip);
             return options;
         }
