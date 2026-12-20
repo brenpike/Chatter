@@ -119,7 +119,7 @@ namespace Chatter.CQRS.DependencyInjection
             return services;
         }
 
-        [RequiresUnreferencedCode("Reflects over openGenericBehaviorType's implemented interfaces and scans its assembly via Scrutor to find and register implementations. Mark the open-generic behavior type with [RegisterForAllCommands] and call Chatter.CQRS.SourceGenerated.GeneratedAllCommandsBehaviorRegistration.RegisterAll(services) for an AOT-safe, source-generated alternative — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
+        [RequiresUnreferencedCode("Reflects over openGenericBehaviorType's implemented interfaces and scans its assembly via Scrutor to find and register implementations. Use AddOpenGenericCommandBehavior for an AOT-safe alternative that registers only the given open-generic behavior type.")]
         public static IServiceCollection RegisterBehaviorForAllCommands(this IServiceCollection services, Type openGenericBehaviorType)
         {
             _ = openGenericBehaviorType ?? throw new ArgumentNullException(nameof(openGenericBehaviorType), "A non-null command behavior type is required");
