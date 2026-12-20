@@ -7,12 +7,14 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'Chatter.Aot.Smoke.Tests/**'
       - '.github/workflows/ci.yml'
   push:
     branches: [master]
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'Chatter.Aot.Smoke.Tests/**'
       - '.github/workflows/ci.yml'
 
 permissions:
@@ -47,7 +49,8 @@ jobs:
             'src/Chatter.MessageBrokers.SqlServiceBroker/tests/Chatter.MessageBrokers.SqlServiceBroker.Tests.csproj' \
             'src/Chatter.MessageBrokers.RabbitMQ/tests/Chatter.MessageBrokers.RabbitMQ.Tests.csproj' \
             'src/Chatter.MessageBrokers.Reliability.Cosmos/tests/Chatter.MessageBrokers.Reliability.Cosmos.Tests.csproj' \
-            'src/Chatter.SqlChangeFeed/tests/Chatter.SqlChangeFeed.Tests.csproj'; do
+            'src/Chatter.SqlChangeFeed/tests/Chatter.SqlChangeFeed.Tests.csproj' \
+            'src/Chatter.SourceGenerators/tests/Chatter.SourceGenerators.Tests.csproj'; do
             dotnet restore "$p" --locked-mode
           done
       - name: Build
@@ -61,7 +64,8 @@ jobs:
             'src/Chatter.MessageBrokers.SqlServiceBroker/tests/Chatter.MessageBrokers.SqlServiceBroker.Tests.csproj' \
             'src/Chatter.MessageBrokers.RabbitMQ/tests/Chatter.MessageBrokers.RabbitMQ.Tests.csproj' \
             'src/Chatter.MessageBrokers.Reliability.Cosmos/tests/Chatter.MessageBrokers.Reliability.Cosmos.Tests.csproj' \
-            'src/Chatter.SqlChangeFeed/tests/Chatter.SqlChangeFeed.Tests.csproj'; do
+            'src/Chatter.SqlChangeFeed/tests/Chatter.SqlChangeFeed.Tests.csproj' \
+            'src/Chatter.SourceGenerators/tests/Chatter.SourceGenerators.Tests.csproj'; do
             dotnet build "$p" -c Release --no-restore
           done
       - name: Test
@@ -78,6 +82,10 @@ jobs:
             'src/Chatter.SqlChangeFeed/tests/Chatter.SqlChangeFeed.Tests.csproj'; do
             dotnet test "$p" -c Release --no-build --filter 'Category!=Integration' /p:CollectCoverage=true
           done
+          # Chatter.SourceGenerators.Tests targets netstandard2.0-referencing xunit v2/VSTest, not
+          # this repo's coverlet/CollectCoverage convention (it tests compiler-time symbol logic, not
+          # runtime application code) - run separately, uncovered.
+          dotnet test 'src/Chatter.SourceGenerators/tests/Chatter.SourceGenerators.Tests.csproj' -c Release --no-build
       - name: Merge coverage report
         run: |
           dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.10
@@ -123,6 +131,54 @@ jobs:
         run: dotnet build Chatter.sln -c Release --no-restore
       - name: Integration test (all adapters)
         run: dotnet test Chatter.sln -c Release --no-build --filter 'Category=Integration'
+
+  aot-smoke:
+    name: aot smoke (native AOT, net10.0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: |
+            Chatter.Aot.Smoke.Tests/packages.lock.json
+            src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/packages.lock.json
+      - name: Install Native AOT prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zlib1g-dev
+      - name: Build Chatter.SourceGenerators
+        # Chatter.Aot.Smoke.Tests.csproj references the built analyzer DLL directly (not via
+        # ProjectReference — see the comment on that <Analyzer Include> item), so it must exist
+        # before the smoke-test project is restored/published.
+        run: |
+          dotnet restore src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj --locked-mode
+          dotnet build src/Chatter.SourceGenerators/src/Chatter.SourceGenerators/Chatter.SourceGenerators.csproj -c Release --no-restore
+      - name: Restore
+        run: dotnet restore Chatter.Aot.Smoke.Tests/Chatter.Aot.Smoke.Tests.csproj --locked-mode
+      - name: Publish (Native AOT)
+        run: dotnet publish Chatter.Aot.Smoke.Tests/Chatter.Aot.Smoke.Tests.csproj -c Release -r linux-x64 --no-restore
+      - name: Run AOT smoke tests
+        run: Chatter.Aot.Smoke.Tests/bin/Release/net10.0/linux-x64/publish/Chatter.Aot.Smoke.Tests -noColor
+
+  aot-trim-warnings:
+    name: aot trim-warning check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Fail on trim or AOT analyzer warnings
+        run: |
+          for p in src/*/src/*/*.csproj; do
+            dotnet build "$p" -c Release -tl:false | tee -a build.log
+          done
+          ! grep -E 'warning IL[0-9]{4}' build.log
 
   real-namespace-integration:
     name: integration (azureservicebus real namespace)
