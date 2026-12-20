@@ -4,13 +4,16 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [4.1.0-preview.1] - Unreleased
 
 ### Added
 
+- This is a preview release of Native AOT support (#275).
+- `UseAadTokenProvider` and its credentials work in a trimmed or Native AOT app.
+
 ### Changed
 
-### Fixed
+- The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 
 ## [4.0.1] - 2026-09-24
 

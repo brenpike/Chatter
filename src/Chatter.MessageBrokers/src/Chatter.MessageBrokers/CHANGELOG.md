@@ -4,13 +4,19 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.36.0-preview.1] - Unreleased
 
 ### Added
 
+- This is a preview release of Native AOT support (#275).
+- `AddMessageBrokersWithExplicitReceivers` registers the message brokers without scanning for `[BrokeredMessage]` types. `AddReceiver<TMessage>` registers one Receiver, on `IServiceCollection` or `MessageBrokerOptionsBuilder`, and an `AddReceiver<TMessage>(IServiceCollection, ReceiverOptions)` overload takes an options instance you built.
+- `WithAotJsonSerialization(JsonSerializerContext)` adds source-generated JSON metadata for your message types, ahead of the metadata Chatter carries for its own types.
+
 ### Changed
 
-### Fixed
+- When reflection-based serialization is off, as under Native AOT and in a trimmed app that is not Native AOT, Chatter serializes with source-generated metadata only. A type that no context added through `WithAotJsonSerialization` declares throws `NotSupportedException` when it is serialized, and the host fails to start with `InvalidOperationException` if no context was added. With reflection-based serialization on, serialization is unchanged.
+- The `[BrokeredMessage]` scanning registrations, `AddMessageBrokers` among them, carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. A trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.
+- The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 
 ## [0.35.3] - 2026-09-25
 

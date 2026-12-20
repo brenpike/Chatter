@@ -4,7 +4,18 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.17.0-preview.1] - Unreleased
+
+### Added
+
+- This is a preview release of Native AOT support (#275).
+- `AddSqlChangeFeed<TRowChangedData>` and `UseChangeFeedSqlMigrationsAsync<TRowChangedData>` work in a trimmed or Native AOT app.
+
+### Changed
+
+- **`UseChangeFeedSqlMigrations<TRowChangedData>` and `UseChangeFeedSqlMigrationsAsync<TRowChangedData>` now constrain `TRowChangedData` to `class, IMessage, new()`**, the same constraint `AddSqlChangeFeed<TRowChangedData>` and `ISqlDependencyManager<TRowChangedData>` have. A row type that does not meet it already failed at runtime, so every call that worked before still compiles and works. **This is a breaking change** for your own generic method that calls either one without the constraint, which no longer compiles. To migrate, add `where T : class, IMessage, new()` to that method.
+- The `Type`-based `AddSqlChangeFeed`, `UseChangeFeedSqlMigrations` and `UseChangeFeedSqlMigrationsAsync` overloads carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. A trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. Use the generic overloads there.
+- The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
 
 ## [0.16.1] - 2026-10-17
 

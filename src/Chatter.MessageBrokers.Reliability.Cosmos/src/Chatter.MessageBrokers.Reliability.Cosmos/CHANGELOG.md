@@ -4,7 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.10.0-preview.1] - Unreleased
+
+### Changed
+
+- This package does not run in a trimmed or Native AOT app, because the Azure Cosmos DB SDK fails at runtime when the app is trimmed (#576). `WithCosmosDocumentReliability`, `WithCosmosInbox` and `AddCosmosOutboxRelay` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so a trimmed or Native AOT app that calls them gets IL2026 or IL3050 build warnings. An app that is not trimmed is unaffected.
 
 ## [0.9.1] - 2026-09-24
 
