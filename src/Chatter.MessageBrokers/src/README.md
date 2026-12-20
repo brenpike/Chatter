@@ -554,7 +554,7 @@ builder.Services.AddReceiver<PlaceOrder>("orders", errorQueuePath: "orders-error
 
 Instead of one `AddReceiver` call per message, you can call `Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll(builder.Services)`. The source generator that `Chatter.CQRS` adds emits it for every `[BrokeredMessage]` type in your project.
 
-`WithAotJsonSerialization` puts your context ahead of the metadata Chatter carries for its own types. When reflection-based serialization is off, as it is under Native AOT, Chatter uses only this source-generated metadata, and the host fails to start with `InvalidOperationException` if no context was added. With reflection on, serialization is unchanged.
+`WithAotJsonSerialization` puts your context ahead of the metadata Chatter carries for its own types. When reflection-based serialization is off, as it is under Native AOT, Chatter uses only this source-generated metadata, and the host fails to start with `InvalidOperationException` if no context was added. With reflection on, serialization is unchanged. A trimmed app that is not Native AOT also has reflection-based serialization off by default, so it gets the same source-generated serialization and needs `WithAotJsonSerialization` too.
 
 Under Native AOT:
 
