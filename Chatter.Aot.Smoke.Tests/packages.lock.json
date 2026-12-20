@@ -48,6 +48,14 @@
           "System.Memory.Data": "1.0.2"
         }
       },
+      "Azure.Identity": {
+        "type": "Transitive",
+        "resolved": "1.21.0",
+        "contentHash": "GeFv8sGwRKvDKwI2WFy8r0mhmlxEVZg24Sit2NogTjiSO8RVjllWM65OT6e1sKjOvG8V74y7hAbaELUUPjZQSw==",
+        "dependencies": {
+          "Azure.Core": "1.53.0"
+        }
+      },
       "Azure.Messaging.ServiceBus": {
         "type": "Transitive",
         "resolved": "7.20.2",
@@ -663,6 +671,13 @@
         "dependencies": {
           "Azure.Messaging.ServiceBus": "[7.20.2, )",
           "Chatter.MessageBrokers": "[0.35.3, )"
+        }
+      },
+      "chatter.messagebrokers.azureservicebus.auth": {
+        "type": "Project",
+        "dependencies": {
+          "Azure.Identity": "[1.21.0, )",
+          "Chatter.MessageBrokers.AzureServiceBus": "[3.0.2, )"
         }
       },
       "chatter.messagebrokers.rabbitmq": {
