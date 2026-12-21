@@ -32,6 +32,11 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
             public BookingStatus Status { get; set; }
         }
 
+        private class NullableEnumPoco
+        {
+            public BookingStatus? Status { get; set; }
+        }
+
         private class BooleanPoco
         {
             public bool Enabled { get; set; }
@@ -75,6 +80,19 @@ namespace Chatter.MessageBrokers.Tests.Serialization.UsingChatterJson
             var deserialized = JsonSerializer.Deserialize<EnumPoco>("{\"Status\":\"Booked,Cancelled\"}", ChatterJson.Options);
 
             ((int)deserialized.Status).Should().Be((int)BookingStatus.Booked | (int)BookingStatus.Cancelled);
+        }
+
+        // STJ hands the converter Nullable<TEnum> as typeToConvert for a TEnum? member, so the read
+        // paths must parse against the underlying enum type.
+        [Theory]
+        [InlineData("{\"Status\":\"booked\"}", 1)]
+        [InlineData("{\"Status\":2}", 2)]
+        [InlineData("{\"Status\":null}", null)]
+        public void MustReadNullableEnum(string json, int? expected)
+        {
+            var deserialized = JsonSerializer.Deserialize<NullableEnumPoco>(json, ChatterJson.Options);
+
+            ((int?)deserialized.Status).Should().Be(expected);
         }
 
         // bool.TryParse trims surrounding whitespace, so a padded quoted boolean is accepted too.

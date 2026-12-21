@@ -20,8 +20,8 @@ namespace Chatter.MessageBrokers
     /// READ-leniency-only by construction: the <see cref="JsonConverter{T}.Write"/> path emits the numeric
     /// value via <see cref="Utf8JsonWriter.WriteNumberValue(long)"/> (signed) / <c>WriteNumberValue(ulong)</c>
     /// (for <c>ulong</c>-backed enums), never the name, so no <c>WriteAsString</c>-style wire change is
-    /// introduced. Nullable enum members are handled by STJ's surrounding nullable wrapper (it unwraps to the
-    /// underlying enum type and dispatches here), so this converter only needs to match non-nullable enum types.
+    /// introduced. For a nullable enum member STJ passes <c>Nullable&lt;TEnum&gt;</c> as <c>typeToConvert</c>, so
+    /// <see cref="Read"/> unwraps it to the underlying enum type before parsing.
     /// Typed <c>object</c> rather than one closed converter per enum, so no enum type is ever constructed with
     /// <c>MakeGenericType</c>, which Native AOT cannot do.
     /// </remarks>
@@ -31,6 +31,7 @@ namespace Chatter.MessageBrokers
 
         public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
+            typeToConvert = Nullable.GetUnderlyingType(typeToConvert) ?? typeToConvert;
             switch (reader.TokenType)
             {
                 case JsonTokenType.String:
