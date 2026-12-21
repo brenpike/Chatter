@@ -9,6 +9,7 @@ using Scrutor;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
 
@@ -27,6 +28,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="pipelineBuilder">An optional builder used to define an <see cref="ICommandBehaviorPipeline{TMessage}"/></param>
         /// <param name="messageHandlerSourceBuilder">An optional builder used to define a <see cref="AssemblySourceFilter"/>. When explicit assemblies or marker types are supplied to the builder and no namespace selector is also configured, only those assemblies are scanned to find <see cref="IMessageHandler{TMessage}"/> for registration; configuring <see cref="AssemblySourceFilterBuilder.WithNamespaceSelector(string)"/> widens the scan to include matching loaded assemblies as well.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> and IQueryHandler<,> implementations. Use AddChatterCqrsWithExplicitHandlers with AddCommandHandler/AddEventHandler/AddQueryHandler for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddChatterCqrs(this IServiceCollection services, IConfiguration configuration, Action<CommandPipelineBuilder> pipelineBuilder = null, Action<AssemblySourceFilterBuilder> messageHandlerSourceBuilder = null)
         {
             var filterBuilder = AssemblySourceFilterBuilder.New();
@@ -51,6 +53,11 @@ namespace Microsoft.Extensions.DependencyInjection
             chatterBuilder.Services.AddQueryHandlers(scannedAssemblies);
             HandlerScanRecord.Record(chatterBuilder.Services, scannedAssemblies);
 
+            return AddCoreCqrsServices(chatterBuilder, pipelineBuilder);
+        }
+
+        internal static IChatterBuilder AddCoreCqrsServices(this IChatterBuilder chatterBuilder, Action<CommandPipelineBuilder> pipelineBuilder)
+        {
             chatterBuilder.Services.AddScoped<IMessageDispatcherProvider, MessageDispatcherProvider>();
 
             chatterBuilder.Services.AddInMemoryMessageDispatchers();
@@ -69,6 +76,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="pipelineBuilder">An optional builder used to define an <see cref="ICommandBehaviorPipeline{TMessage}"/></param>
         /// <param name="markerTypesForRequiredAssemblies">Marker types whose parent assemblies are the only assemblies scanned to find <see cref="IMessageHandler{TMessage}"/> for registration, unless a namespace selector is also configured via <see cref="AssemblySourceFilterBuilder.WithNamespaceSelector(string)"/>, which widens the scan to include matching loaded assemblies as well.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> and IQueryHandler<,> implementations. Use AddChatterCqrsWithExplicitHandlers with AddCommandHandler/AddEventHandler/AddQueryHandler for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddChatterCqrs(this IServiceCollection services, IConfiguration configuration, Action<CommandPipelineBuilder> pipelineBuilder = null, params Type[] markerTypesForRequiredAssemblies)
             => services.AddChatterCqrs(configuration, pipelineBuilder, b => b.WithMarkerTypes(markerTypesForRequiredAssemblies));
 
@@ -79,6 +87,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="configuration">The <see cref="IConfiguration"/> used for configuration based settings</param>
         /// <param name="markerTypesForRequiredAssemblies">Marker types whose parent assemblies are the only assemblies scanned to find <see cref="IMessageHandler{TMessage}"/> for registration, unless a namespace selector is also configured via <see cref="AssemblySourceFilterBuilder.WithNamespaceSelector(string)"/>, which widens the scan to include matching loaded assemblies as well.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> and IQueryHandler<,> implementations. Use AddChatterCqrsWithExplicitHandlers with AddCommandHandler/AddEventHandler/AddQueryHandler for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddChatterCqrs(this IServiceCollection services, IConfiguration configuration, params Type[] markerTypesForRequiredAssemblies)
             => services.AddChatterCqrs(configuration, null, b => b.WithMarkerTypes(markerTypesForRequiredAssemblies));
 
@@ -89,6 +98,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="configuration">The <see cref="IConfiguration"/> used for configuration based settings</param>
         /// <param name="handlerAssemblies">The only assemblies scanned to find <see cref="IMessageHandler{TMessage}"/> for registration, unless a namespace selector is also configured via <see cref="AssemblySourceFilterBuilder.WithNamespaceSelector(string)"/>, which widens the scan to include matching loaded assemblies as well.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> and IQueryHandler<,> implementations. Use AddChatterCqrsWithExplicitHandlers with AddCommandHandler/AddEventHandler/AddQueryHandler for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddChatterCqrs(this IServiceCollection services, IConfiguration configuration, params Assembly[] handlerAssemblies)
             => services.AddChatterCqrs(configuration, null, b => b.WithExplicitAssemblies(handlerAssemblies));
 
@@ -99,6 +109,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="configuration">The <see cref="IConfiguration"/> used for configuration based settings</param>
         /// <param name="handlerNamespaceSelector">A namespace selector used to find assemblies containing types with matching namespaces or assemblies with matching FullName. Supports '*' and '?' wildcard values. Matching assemblies used to find <see cref="IMessageHandler{TMessage}"/> for registration.</param>
         /// <returns>An <see cref="IChatterBuilder"/> used to configure Chatter capabilities</returns>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> and IQueryHandler<,> implementations. Use AddChatterCqrsWithExplicitHandlers with AddCommandHandler/AddEventHandler/AddQueryHandler for an AOT-safe, explicit alternative.")]
         public static IChatterBuilder AddChatterCqrs(this IServiceCollection services, IConfiguration configuration, string handlerNamespaceSelector)
             => services.AddChatterCqrs(configuration, null, b => b.WithNamespaceSelector(handlerNamespaceSelector));
 
@@ -108,6 +119,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="chatterBuilder">The <see cref="IChatterBuilder"/> whose assemblies are checked: the assemblies recorded on its <see cref="IChatterBuilder.Services"/> by every <c>AddChatterCqrs</c> call, including records copied in with another collection's registrations; otherwise, when that collection carries no record, the assemblies its <see cref="IAssemblySourceFilter"/> yields</param>
         /// <returns>The same <see cref="IChatterBuilder"/> instance</returns>
         /// <exception cref="InvalidOperationException">Thrown when a command is handled by more than one scanned handler</exception>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find command handlers. Register handlers explicitly or through the source-generated registration under Native AOT.")]
         public static IChatterBuilder ThrowOnDuplicateCommandHandlers(this IChatterBuilder chatterBuilder)
         {
             var ambiguousCommands = FindCommandsWithCompetingHandlers(GetAssembliesToProbe(chatterBuilder));
@@ -126,6 +138,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <see cref="HandlerScanRecord"/> descriptors that collection carries record them, otherwise the result of
         /// applying its <see cref="IAssemblySourceFilter"/>.
         /// </summary>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find command handlers. Register handlers explicitly or through the source-generated registration under Native AOT.")]
         private static IEnumerable<Assembly> GetAssembliesToProbe(IChatterBuilder chatterBuilder)
         {
             // INVARIANT: the check probes the assembly set the registration scanned, as recorded on the service
@@ -149,6 +162,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// same scan <see cref="AddCommandHandlers"/> uses, never from a re-derived type filter, otherwise the check
         /// reports handlers that are never registered.
         /// </summary>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find command handlers. Register handlers explicitly or through the source-generated registration under Native AOT.")]
         private static IReadOnlyList<KeyValuePair<Type, IReadOnlyList<Type>>> FindCommandsWithCompetingHandlers(IEnumerable<Assembly> assemblies)
             => ScanCommandHandlers(new ServiceCollection(), assemblies, RegistrationStrategy.Append)
                 .Where(descriptor => descriptor.ImplementationType is not null)
@@ -186,6 +200,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return chatterBuilder;
         }
 
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> implementations. Implement IMessageHandler<> on your handler types and call Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(services) for an AOT-safe, source-generated alternative — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
         internal static IServiceCollection AddMessageHandlers(this IServiceCollection services, IEnumerable<Assembly> assemblies)
         {
             AddCommandHandlers(services, assemblies);
@@ -193,6 +208,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return services;
         }
 
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> implementations. Implement IMessageHandler<> on your handler types and call Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(services) for an AOT-safe, source-generated alternative — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
         internal static IServiceCollection AddEventHandlers(this IServiceCollection services, IEnumerable<Assembly> assemblies)
         {
             services.Scan(s =>
@@ -206,6 +222,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return services;
         }
 
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IMessageHandler<> implementations. Implement IMessageHandler<> on your handler types and call Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(services) for an AOT-safe, source-generated alternative — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
         internal static IServiceCollection AddCommandHandlers(this IServiceCollection services, IEnumerable<Assembly> assemblies)
             => ScanCommandHandlers(services, assemblies, RegistrationStrategy.Replace());
 
@@ -214,6 +231,7 @@ namespace Microsoft.Extensions.DependencyInjection
         /// that the registration and the <see cref="ThrowOnDuplicateCommandHandlers(IChatterBuilder)"/> check always
         /// select the same types and differ only by <paramref name="strategy"/>.
         /// </summary>
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find command handlers. Register handlers explicitly or through the source-generated registration under Native AOT.")]
         private static IServiceCollection ScanCommandHandlers(IServiceCollection services, IEnumerable<Assembly> assemblies, RegistrationStrategy strategy)
         {
             services.Scan(s =>
@@ -227,6 +245,7 @@ namespace Microsoft.Extensions.DependencyInjection
             return services;
         }
 
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find command handlers. Register handlers explicitly or through the source-generated registration under Native AOT.")]
         internal static IEnumerable<Type> GetMessageHandlerInterfacesFor(this Type type, Type genericParameterMatchType)
             => type.GetImplementedInterfacesThatMatchOpenGenericType(typeof(IMessageHandler<>))
                 .Where(handlerInterface => handlerInterface.GetImplementedInterfacesOfSingleGenericTypeArgument()
@@ -235,10 +254,12 @@ namespace Microsoft.Extensions.DependencyInjection
         internal static bool IsClosedHandlerType(this Type type)
             => !type.IsGenericType || type.IsGenericTypeWithNonGenericTypeParameters();
 
+        [RequiresUnreferencedCode("Reflects over the implemented-interfaces closure of a runtime-supplied Type, which trimming cannot statically analyze.")]
         internal static bool IsValidMessageHandler(this Type type, Type genericParameterMatchType)
             => type.IsClosedHandlerType()
                 && type.IsImplementingOpenGenericTypeWithMatchingTypeParameter(typeof(IMessageHandler<>), genericParameterMatchType);
 
+        [RequiresUnreferencedCode("Scans assemblies via Scrutor to find and register IQueryHandler<,> implementations. Implement IQueryHandler<,> on your handler types and call Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(services) for an AOT-safe, source-generated alternative — referencing Chatter.CQRS already includes the generator, no extra package needed.")]
         internal static IServiceCollection AddQueryHandlers(this IServiceCollection services, IEnumerable<Assembly> assemblies)
         {
             services.Scan(s =>

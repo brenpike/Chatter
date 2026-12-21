@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 // EventDispatcher.cs, QueryDispatcher.cs) and are a sanctioned, permanent part of this assembly.
 [assembly: InternalsVisibleTo("Chatter.MessageBrokers.Tests")]
 [assembly: InternalsVisibleTo("Chatter.MessageBrokers.AzureServiceBus.Tests")]
+[assembly: InternalsVisibleTo("Chatter.Aot.Smoke.Tests")]
 [assembly: InternalsVisibleTo("Chatter.MessageBrokers.SqlServiceBroker.Tests")]
 [assembly: InternalsVisibleTo("Chatter.MessageBrokers.RabbitMQ.Tests")]
 [assembly: InternalsVisibleTo("Chatter.MessageBrokers.Reliability.Cosmos.Tests")]

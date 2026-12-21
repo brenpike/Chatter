@@ -188,7 +188,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Options
             }
 
             var retryPolicy = new RetryPolicyConfiguration();
-            retryPolicySection.Bind(retryPolicy);
+            ConfigurationBinding.Bind(retryPolicySection, retryPolicy);
             serviceBusConfig.RetryPolicy = retryPolicy;
         }
 
@@ -303,7 +303,7 @@ namespace Chatter.MessageBrokers.AzureServiceBus.Options
                 // fluent-first check, so a RetryPolicy section the fluent override discards is never bound
                 // at all and a key the binder cannot convert never fails a build that was going to ignore
                 // the section carrying it.
-                _serviceBusOptionsSection.Bind(options);
+                ConfigurationBinding.Bind(_serviceBusOptionsSection, options);
             }
 
             if (string.IsNullOrWhiteSpace(_connectionString) && string.IsNullOrWhiteSpace(options.ConnectionString))

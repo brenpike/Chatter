@@ -4,6 +4,7 @@ using Chatter.MessageBrokers.Reliability.Cosmos;
 using Chatter.MessageBrokers.Reliability.Inbox;
 using Microsoft.Azure.Cosmos;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -34,6 +35,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <exception cref="ArgumentNullException"><paramref name="pipelineBuilder"/> or <paramref name="configure"/> is null.</exception>
         /// <exception cref="ArgumentException">The configured options omit a required field, declare a multi-segment
         /// partition-key path, or carry an invalid read-back budget.</exception>
+        [RequiresUnreferencedCode(CosmosSdkAot.Message)]
+        [RequiresDynamicCode(CosmosSdkAot.Message)]
         public static CommandPipelineBuilder WithCosmosInbox(this CommandPipelineBuilder pipelineBuilder, Action<CosmosInboxOptions> configure)
         {
             _ = pipelineBuilder ?? throw new ArgumentNullException(nameof(pipelineBuilder));
@@ -114,7 +117,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     markerTimeToLive,
                     readBackMaxAttempts,
                     readBackInterval));
-            pipelineBuilder.WithBehavior(typeof(InboxBehavior<>));
+            pipelineBuilder.Services.AddOpenGenericCommandBehavior(typeof(InboxBehavior<>));
 
             return pipelineBuilder;
         }

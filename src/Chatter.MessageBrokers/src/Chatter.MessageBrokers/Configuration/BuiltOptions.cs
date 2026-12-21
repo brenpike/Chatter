@@ -2,10 +2,11 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Chatter.MessageBrokers.Configuration
 {
-    internal sealed class BuiltOptions<TOptions> : IOptions<TOptions>, IOptionsSnapshot<TOptions>, IOptionsMonitor<TOptions> where TOptions : class
+    internal sealed class BuiltOptions<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TOptions> : IOptions<TOptions>, IOptionsSnapshot<TOptions>, IOptionsMonitor<TOptions> where TOptions : class
     {
         private readonly TOptions _builtOptions;
 
@@ -40,7 +41,7 @@ namespace Chatter.MessageBrokers.Configuration
 
     internal static class BuiltOptionsServiceCollectionExtensions
     {
-        public static IServiceCollection AddBuiltOptions<TOptions>(this IServiceCollection services, TOptions builtOptions) where TOptions : class
+        public static IServiceCollection AddBuiltOptions<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TOptions>(this IServiceCollection services, TOptions builtOptions) where TOptions : class
         {
             var sharedFacet = new BuiltOptions<TOptions>(builtOptions);
 

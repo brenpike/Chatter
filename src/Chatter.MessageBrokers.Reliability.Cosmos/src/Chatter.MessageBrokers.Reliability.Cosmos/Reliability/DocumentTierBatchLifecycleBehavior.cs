@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
 namespace Chatter.MessageBrokers.Reliability.Cosmos
@@ -163,7 +164,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
             CosmosInboxMarker marker = CosmosInboxMarker.From(messageId);
             IReadOnlyList<JsonElement> partitionKeyValues = CosmosPartitionKeyStamping.RecoverPartitionKeyValues(handle.PartitionKey, partitionKeyPath);
             var rendered = marker.ToJsonObject(partitionKeyPath, partitionKeyValues);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(rendered, ChatterJson.Options);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(rendered, ChatterJson.TypeInfo<JsonObject>());
 
             // INVARIANT: the marker authors a reserved inbox:-prefixed id, so it stages through the internal
             // reserved-write facet that BYPASSES the public reserved-namespace guard (the public StageCreateItemStream

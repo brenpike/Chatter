@@ -14,6 +14,7 @@ using Chatter.MessageBrokers.SqlServiceBroker.Sending;
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -155,7 +156,7 @@ namespace Microsoft.Extensions.DependencyInjection
         private static string DescribeDivergence(SqlServiceBrokerTransportSettings.Divergence divergence)
             => $"{divergence.SettingName} (registered: {divergence.RegisteredValue}, this call: {divergence.CandidateValue})";
 
-        public static SqlServiceBrokerOptionsBuilder AddQueueReceiver<TMessage>(this SqlServiceBrokerOptionsBuilder builder,
+        public static SqlServiceBrokerOptionsBuilder AddQueueReceiver<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TMessage>(this SqlServiceBrokerOptionsBuilder builder,
                                                                                 string queueName,
                                                                                 string errorQueuePath = null,
                                                                                 string description = null,

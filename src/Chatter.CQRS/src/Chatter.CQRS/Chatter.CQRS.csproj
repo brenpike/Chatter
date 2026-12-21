@@ -3,8 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>Chatter.CQRS</PackageId>
-    <Version>0.21.0</Version>
+    <Version>0.22.0-preview.1</Version>
     <Authors>Brennan Pike</Authors>
     <Owners>Brennan Pike</Owners>
     <Description>An extensible CQRS library that supports passing of context to message handlers.</Description>
@@ -24,5 +25,18 @@
   <ItemGroup>
     <PackageReference Include="Scrutor" Version="7.0.0" />
   </ItemGroup>
+
+  <!--
+    Embeds Chatter.SourceGenerators' built netstandard2.0 DLL into this package's own
+    analyzers/dotnet/cs folder, so referencing Chatter.CQRS is enough to get the generator —
+    no separate PackageReference. Requires Chatter.SourceGenerators to already be built (its DLL
+    must exist at this path) before `dotnet pack` runs here.
+  -->
+  <Target Name="IncludeSourceGeneratorInPackage" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <None Include="$(MSBuildThisFileDirectory)..\..\..\Chatter.SourceGenerators\src\Chatter.SourceGenerators\bin\$(Configuration)\netstandard2.0\Chatter.SourceGenerators.dll"
+            Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
 
 </Project>

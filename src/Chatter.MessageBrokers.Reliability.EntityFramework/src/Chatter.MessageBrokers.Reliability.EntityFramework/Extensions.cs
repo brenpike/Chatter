@@ -7,6 +7,7 @@ using Chatter.MessageBrokers.Reliability.Outbox;
 using Chatter.MessageBrokers.Routing;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -347,14 +348,14 @@ namespace Microsoft.Extensions.DependencyInjection
         // registered since - including descriptors this package does not own - out of the slot its own
         // registration chose. The relative order of the reliability behaviors themselves is established by
         // NormalizeReliabilityBehaviorOrder, not by this guard.
-        private static void AddReliabilityBehaviorOnce(IServiceCollection services, Type openGenericBehaviorType)
+        private static void AddReliabilityBehaviorOnce(IServiceCollection services, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces)] Type openGenericBehaviorType)
         {
             if (services.Any(descriptor => IsBehaviorDescriptorFor(descriptor, openGenericBehaviorType)))
             {
                 return;
             }
 
-            services.AddPipelineBehavior(openGenericBehaviorType);
+            services.AddOpenGenericCommandBehavior(openGenericBehaviorType);
         }
 
         // INVARIANT: the reliability behaviors are permuted into the very indices they already occupy, so

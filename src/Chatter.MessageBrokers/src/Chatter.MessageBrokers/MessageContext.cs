@@ -26,7 +26,7 @@ namespace Chatter.MessageBrokers
                 return new Dictionary<string, object>();
             }
 
-            return JsonSerializer.Deserialize<Dictionary<string, object>>(json, ChatterJson.Options);
+            return JsonSerializer.Deserialize(json, ChatterJson.TypeInfo<Dictionary<string, object>>());
         }
 
         /// <summary>

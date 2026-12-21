@@ -1,6 +1,7 @@
 using Chatter.MessageBrokers.Sending;
 using FluentAssertions;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Xunit;
 
 namespace Chatter.MessageBrokers.SqlServiceBroker.Tests.Receiving.UsingSqlServiceBrokerReceiver
@@ -33,9 +34,47 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Tests.Receiving.UsingSqlServic
     //   reading it as absent. The only materialization these facts observe is the global converter's. This
     //   is the regression gate; it does NOT fake the live RECEIVE.
     // -----------------------------------------------------------------------------------------------
-    public class WhenReceivingMessageWithTypedHeaders : Testing.Core.Context
+    public partial class WhenReceivingMessageWithTypedHeaders : Testing.Core.Context
     {
         private const string Destination = "receiver-path";
+
+        private class MarkerDto
+        {
+            public string Name { get; set; }
+        }
+
+        [JsonSerializable(typeof(MarkerDto))]
+        private partial class MarkerJsonContext : JsonSerializerContext
+        {
+        }
+
+        // The receiver deserializes the envelope to OutboundBrokeredMessage. Under Native AOT that type must be
+        // declared in ChatterMessageBrokerJsonContext, or the receiver's broad catch swallows the
+        // NotSupportedException and treats the raw envelope bytes as the payload. This proves the envelope
+        // round-trips through the source-generated option set.
+        [Fact]
+        public void MustRoundTripEnvelopeUnderAotOptions()
+        {
+            var aotOptions = ChatterJson.CreateSourceGeneratedOptions(MarkerJsonContext.Default);
+            var bodyConverter = new JsonUnicodeBodyConverter();
+            var sentContext = new Dictionary<string, object>
+            {
+                [MessageContext.ReceiveAttempts] = 4,
+            };
+            var envelope = new OutboundBrokeredMessage(
+                messageId: "envelope-message-id",
+                body: new byte[] { 1, 2, 3 },
+                messageContext: sentContext,
+                destination: Destination,
+                bodyConverter: bodyConverter);
+
+            var wire = System.Text.Json.JsonSerializer.Serialize(envelope, aotOptions.GetTypeInfo(typeof(OutboundBrokeredMessage)));
+            var deserializedEnvelope = (OutboundBrokeredMessage)System.Text.Json.JsonSerializer.Deserialize(wire, aotOptions.GetTypeInfo(typeof(OutboundBrokeredMessage)));
+
+            deserializedEnvelope.MessageId.Should().Be("envelope-message-id");
+            deserializedEnvelope.Body.Should().Equal(1, 2, 3);
+            deserializedEnvelope.Destination.Should().Be(Destination);
+        }
 
         // Builds the on-the-wire envelope exactly as a sender would and as the receiver deserializes it:
         // an OutboundBrokeredMessage serialized via JsonUnicodeBodyConverter (System.Text.Json). The

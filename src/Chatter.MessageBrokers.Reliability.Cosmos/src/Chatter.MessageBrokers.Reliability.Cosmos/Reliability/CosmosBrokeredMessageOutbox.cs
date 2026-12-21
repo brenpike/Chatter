@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -72,7 +73,7 @@ namespace Chatter.MessageBrokers.Reliability.Cosmos
         private static Stream BuildItemStream(CosmosOutboxDocument document, IReadOnlyList<string> partitionKeyPath, IReadOnlyList<JsonElement> partitionKeyValues)
         {
             var rendered = document.ToJsonObject(partitionKeyPath, partitionKeyValues);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(rendered, ChatterJson.Options);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(rendered, ChatterJson.TypeInfo<JsonObject>());
             return new MemoryStream(bytes, writable: false);
         }
     }

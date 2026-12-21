@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -43,7 +44,7 @@ namespace Chatter.MessageBrokers.SqlServiceBroker.Configuration
         /// Reads every public readable, non-indexed instance property that <typeparamref name="TSettings"/> declares or
         /// inherits from <paramref name="settings"/> once.
         /// </summary>
-        internal static SqlServiceBrokerTransportSettings SnapshotOfSettings<TSettings>(TSettings settings) where TSettings : class
+        internal static SqlServiceBrokerTransportSettings SnapshotOfSettings<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TSettings>(TSettings settings) where TSettings : class
         {
             if (settings is null)
             {

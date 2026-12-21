@@ -1,6 +1,9 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Threading;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Chatter.MessageBrokers
@@ -21,23 +24,88 @@ namespace Chatter.MessageBrokers
         // applied at construction so that a serialization site inside this trust boundary cannot
         // reconfigure the shared instance and silently change the wire-parity contract documented on
         // the settings below for every message the process sends or receives.
-        internal static readonly JsonSerializerOptions Options = CreateOptions();
+        //
+        // Two option sets share every setting below and differ only in their type-info resolver. Which one
+        // applies is decided by System.Text.Json's own feature switch, so a Native AOT or trimmed publish,
+        // where reflection-based serialization is off by default, never reaches the reflection resolver and
+        // the trimmer removes it.
+        internal static JsonSerializerOptions Options
+            => JsonSerializer.IsReflectionEnabledByDefault ? ReflectionDefaults.Options : SourceGenerated.Options;
+
+        private static readonly SourceGeneratedResolverChain _sourceGeneratedResolvers = new SourceGeneratedResolverChain();
+
+        /// <summary>
+        /// Adds source-generated type metadata for message types this library does not know, for use when
+        /// reflection-based serialization is disabled, as it is under Native AOT. Each body type a Receiver
+        /// or sender handles must be declared on a <see cref="JsonSerializerContext"/> added here.
+        /// </summary>
+        internal static void AddTypeInfoResolver(IJsonTypeInfoResolver resolver)
+            => _sourceGeneratedResolvers.Add(resolver ?? throw new ArgumentNullException(nameof(resolver)));
+
+        /// <summary>
+        /// <see langword="true"/> when at least one resolver was added through <see cref="AddTypeInfoResolver"/>.
+        /// </summary>
+        internal static bool HasConsumerTypeInfoResolver => _sourceGeneratedResolvers.HasConsumerResolver;
+
+        /// <summary>Returns the metadata for <paramref name="type"/> from the active option set.</summary>
+        internal static JsonTypeInfo TypeInfo(Type type) => Options.GetTypeInfo(type);
+
+        /// <summary>Returns the metadata for <typeparamref name="T"/> from the active option set.</summary>
+        internal static JsonTypeInfo<T> TypeInfo<T>() => TypeInfoCache<T>.Value ??= (JsonTypeInfo<T>)Options.GetTypeInfo(typeof(T));
+
+        // GetTypeInfo costs a dictionary lookup per call; JsonSerializer's options overloads skip it with their own
+        // last-type cache. The option set is fixed for the process, so the first result holds. A failed lookup
+        // throws and is not cached, so a resolver added later still applies.
+        private static class TypeInfoCache<T>
+        {
+            internal static JsonTypeInfo<T> Value;
+        }
 
         /// <summary>
         /// Serializes <paramref name="value"/> to Chatter's brokered-message wire format, writing the
         /// members of <typeparamref name="TValue"/> as declared by the caller.
         /// </summary>
         public static string Serialize<TValue>(TValue value)
-            => JsonSerializer.Serialize(value, Options);
+            => JsonSerializer.Serialize(value, TypeInfo<TValue>());
 
         /// <summary>
         /// Deserializes <paramref name="json"/> from Chatter's brokered-message wire format into a
         /// <typeparamref name="TValue"/>, applying the read-leniency parity documented below.
         /// </summary>
         public static TValue Deserialize<TValue>(string json)
-            => JsonSerializer.Deserialize<TValue>(json, Options);
+            => JsonSerializer.Deserialize(json, TypeInfo<TValue>());
 
-        private static JsonSerializerOptions CreateOptions()
+        private static class ReflectionDefaults
+        {
+            [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Reached only when JsonSerializer.IsReflectionEnabledByDefault is true, which a trimmed or Native AOT publish turns off.")]
+            [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Reached only when JsonSerializer.IsReflectionEnabledByDefault is true, which a trimmed or Native AOT publish turns off.")]
+            internal static readonly JsonSerializerOptions Options = CreateOptions(new DefaultJsonTypeInfoResolver
+            {
+                Modifiers = { EnableNonPublicSetters, EnableNonPublicParameterlessConstructor }
+            });
+        }
+
+        private static class SourceGenerated
+        {
+            internal static readonly JsonSerializerOptions Options = CreateOptions(_sourceGeneratedResolvers);
+        }
+
+        /// <summary>
+        /// Builds an option set with Chatter's wire settings over <paramref name="typeInfoResolver"/>. Exposed to
+        /// this assembly's tests so the source-generated set can be exercised without a Native AOT publish.
+        /// </summary>
+        internal static JsonSerializerOptions CreateSourceGeneratedOptions(params IJsonTypeInfoResolver[] consumerResolvers)
+        {
+            var chain = new SourceGeneratedResolverChain();
+            foreach (var resolver in consumerResolvers)
+            {
+                chain.Add(resolver);
+            }
+
+            return CreateOptions(chain);
+        }
+
+        private static JsonSerializerOptions CreateOptions(IJsonTypeInfoResolver typeInfoResolver)
         {
             var options = new JsonSerializerOptions
             {
@@ -126,10 +194,7 @@ namespace Chatter.MessageBrokers
                 // This companion modifier wires JsonTypeInfo.CreateObject to invoke the non-public
                 // parameterless ctor — restoring Newtonsoft's instantiation so the setter modifier can
                 // then populate the private members. DESERIALIZE-side only; no serialize/wire change.
-                TypeInfoResolver = new DefaultJsonTypeInfoResolver
-                {
-                    Modifiers = { EnableNonPublicSetters, EnableNonPublicParameterlessConstructor }
-                },
+                TypeInfoResolver = typeInfoResolver,
 
                 // MaterializingObjectConverter restores CLR-type fidelity at every object-typed READ position
                 // (message-context values, RoutingSlip.Attachments values, any DTO `object` member): STJ would
@@ -181,6 +246,7 @@ namespace Chatter.MessageBrokers
         //     RoutingStep, OutboundBrokeredMessage) and records — these expose NO setter
         //     (GetSetMethod(nonPublic: true) == null), so ctor binding is untouched
         //   - fields (IncludeFields) — AttributeProvider is a FieldInfo, not PropertyInfo
+        [RequiresUnreferencedCode("Sets non-public properties through PropertyInfo.SetValue.")]
         private static void EnableNonPublicSetters(JsonTypeInfo typeInfo)
         {
             if (typeInfo.Kind != JsonTypeInfoKind.Object)
@@ -243,6 +309,7 @@ namespace Chatter.MessageBrokers
         //   - records / types whose only ctor is a required parameterized one — no parameterless ctor
         //     and a parameterized ctor present, so they are not touched (left to ctor binding)
         //   - abstract types / interfaces — Kind != Object OR no instantiable ctor
+        [RequiresUnreferencedCode("Finds a non-public constructor through reflection.")]
         private static void EnableNonPublicParameterlessConstructor(JsonTypeInfo typeInfo)
         {
             if (typeInfo.Kind != JsonTypeInfoKind.Object)
@@ -302,6 +369,49 @@ namespace Chatter.MessageBrokers
             }
 
             typeInfo.CreateObject = () => ctor.Invoke(null);
+        }
+            /// <summary>
+        /// Consumer-added source-generated resolvers, consulted first in the order added, then this library's own
+        /// <see cref="ChatterMessageBrokerJsonContext"/>. Resolvers can be added after the option set is built,
+        /// because registration runs during host composition while the option set is process-wide.
+        /// </summary>
+        private sealed class SourceGeneratedResolverChain : IJsonTypeInfoResolver
+        {
+            private readonly object _gate = new object();
+            private IJsonTypeInfoResolver[] _resolvers = { ChatterMessageBrokerJsonContext.Default };
+
+            internal bool HasConsumerResolver => Volatile.Read(ref _resolvers).Length > 1;
+
+            internal void Add(IJsonTypeInfoResolver resolver)
+            {
+                lock (_gate)
+                {
+                    if (Array.IndexOf(_resolvers, resolver) >= 0)
+                    {
+                        return;
+                    }
+
+                    var resolvers = new IJsonTypeInfoResolver[_resolvers.Length + 1];
+                    Array.Copy(_resolvers, 0, resolvers, 0, _resolvers.Length - 1);
+                    resolvers[_resolvers.Length - 1] = resolver;
+                    resolvers[_resolvers.Length] = ChatterMessageBrokerJsonContext.Default;
+                    Volatile.Write(ref _resolvers, resolvers);
+                }
+            }
+
+            public JsonTypeInfo GetTypeInfo(Type type, JsonSerializerOptions options)
+            {
+                foreach (var resolver in Volatile.Read(ref _resolvers))
+                {
+                    var typeInfo = resolver.GetTypeInfo(type, options);
+                    if (typeInfo is not null)
+                    {
+                        return typeInfo;
+                    }
+                }
+
+                return null;
+            }
         }
     }
 }

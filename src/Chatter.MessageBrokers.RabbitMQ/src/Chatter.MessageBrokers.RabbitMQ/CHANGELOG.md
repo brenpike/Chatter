@@ -4,7 +4,17 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0-preview.1] - Unreleased
+
+### Added
+
+- This is a preview release of Native AOT support (#275).
+- `AddQueueReceiver` works in a trimmed or Native AOT app.
+
+### Changed
+
+- The assembly is marked trimmable (`IsAotCompatible`), so a trimmed app now trims it.
+- Call `Chatter.MessageBrokers.SourceGenerated.GeneratedReceiverRegistration.RegisterAll` before `AddRabbitMq`. `AddRabbitMq` reads the Receivers registered when it is called, so it does not see Receivers registered after it (#574).
 
 ## [0.6.2] - 2026-09-28
 

@@ -34,6 +34,10 @@ jobs:
           echo "$CHANGED"
           VERSION=$(grep -m1 '<Version>' '${{ inputs.csproj-path }}' | sed 's/.*<Version>\(.*\)<\/Version>.*/\1/' | tr -d ' \r')
           PREFIX='${{ inputs.tag-prefix }}'
+          if git rev-parse -q --verify "refs/tags/${PREFIX}/v${VERSION}" >/dev/null; then
+            echo "ERROR: Version $VERSION is already released (${PREFIX}/v${VERSION} exists). Bump the version before merging."
+            exit 1
+          fi
           LATEST_VERSION=$(git tag -l "${PREFIX}/v*" | sed "s|^${PREFIX}/v||" | grep -v -- '-' | sort -V | tail -1 || true)
           if [ -z "$LATEST_VERSION" ]; then
             echo "No existing ${PREFIX}/v* release tags found. Bootstrapping — version check passes."

@@ -7,7 +7,7 @@ namespace Chatter.MessageBrokers.Routing.Slips
     {
         public static InboundBrokeredMessage WithRoutingSlip(this InboundBrokeredMessage message, RoutingSlip slip)
         {
-            var serializedRoutingSlip = JsonSerializer.Serialize(slip, ChatterJson.Options);
+            var serializedRoutingSlip = JsonSerializer.Serialize(slip, ChatterJson.TypeInfo<RoutingSlip>());
             message.MessageContextImpl[MessageContext.RoutingSlip] = serializedRoutingSlip;
             return message;
         }

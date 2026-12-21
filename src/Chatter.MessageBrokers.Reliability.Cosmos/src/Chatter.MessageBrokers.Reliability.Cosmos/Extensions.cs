@@ -8,6 +8,7 @@ using Chatter.MessageBrokers.Routing;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Hosting;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 
 namespace Microsoft.Extensions.DependencyInjection
@@ -33,6 +34,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// <param name="lease">The change-feed lease container — consumed by the #222 relay's per-registration fan-out.</param>
         /// <param name="resolver">App-supplied Try/nullable delegate mapping the inbound message to its aggregate partition key.</param>
         /// <param name="partitionKeyPath">The container's partition-key path (e.g. <c>"/tenantId"</c>; hierarchical containers carry multiple segments).</param>
+        [RequiresUnreferencedCode(CosmosSdkAot.Message)]
+        [RequiresDynamicCode(CosmosSdkAot.Message)]
         public static CommandPipelineBuilder WithCosmosDocumentReliability<TCommand>(this CommandPipelineBuilder pipelineBuilder,
                                                                                      string database,
                                                                                      string container,
@@ -84,6 +87,8 @@ namespace Microsoft.Extensions.DependencyInjection
         /// </remarks>
         /// <param name="monitoredSourceIdentity">A stable, opaque token identifying the monitored (document) change-feed source — the relay dedup key for the monitored side on this path.</param>
         /// <param name="leaseSourceIdentity">A stable, opaque token identifying the lease container backing the processor — the relay dedup key for the lease side on this path.</param>
+        [RequiresUnreferencedCode(CosmosSdkAot.Message)]
+        [RequiresDynamicCode(CosmosSdkAot.Message)]
         public static CommandPipelineBuilder WithCosmosDocumentReliability<TCommand>(this CommandPipelineBuilder pipelineBuilder,
                                                                                      Func<IServiceProvider, Container> documentContainerFactory,
                                                                                      Func<IServiceProvider, Container> leaseContainerFactory,
@@ -197,7 +202,7 @@ namespace Microsoft.Extensions.DependencyInjection
                     descriptor.ServiceType == typeof(ICommandBehavior<>)
                     && descriptor.ImplementationType == typeof(DocumentTierBatchLifecycleBehavior<>)))
             {
-                pipelineBuilder.WithBehavior(typeof(DocumentTierBatchLifecycleBehavior<>));
+                pipelineBuilder.Services.AddOpenGenericCommandBehavior(typeof(DocumentTierBatchLifecycleBehavior<>));
             }
 
             // The #222 change-feed outbox relay host runs ONCE per app: it enumerates the registry and runs one
@@ -236,5 +241,10 @@ namespace Microsoft.Extensions.DependencyInjection
             services.AddSingleton(registry);
             return registry;
         }
+    }
+
+    internal static class CosmosSdkAot
+    {
+        internal const string Message = "The Azure Cosmos DB SDK (Microsoft.Azure.Cosmos) fails at runtime when the app is trimmed or published as Native AOT.";
     }
 }

@@ -21,6 +21,7 @@ Your application dispatches a message, and Chatter.CQRS routes it to the handler
 - [Events](#events)
 - [Command Pipeline](#command-pipeline)
 - [Message Context](#message-context)
+- [Native AOT](#native-aot)
 - [Configuration](#configuration)
 - [Diagnostics](#diagnostics)
 - [Related packages](#related-packages)
@@ -420,6 +421,36 @@ A dispatch that ends in an `OperationCanceledException`, including a `TaskCancel
 - An `ObjectDisposedException` is always a failure, whatever the token says.
 - A dispatch without a context has a token that is never signalled, so it never counts as cancelled. Dispatch with a context that carries your token.
 - For a message delivered by a Brokered Message Receiver, the token is the receiver's shutdown token, so dispatches cut short by a clean shutdown are not reported as failed.
+
+## Native AOT
+
+`AddChatterCqrs` finds handlers by scanning assemblies, which uses reflection and is not trim-safe. For a Native AOT or trimmed app, register handlers explicitly:
+
+```csharp
+using Chatter.CQRS.DependencyInjection;
+
+builder.Services.AddChatterCqrsWithExplicitHandlers(builder.Configuration);
+
+builder.Services.AddCommandHandler<CreateOrder, CreateOrderHandler>();
+builder.Services.AddEventHandler<OrderCreated, OrderCreatedHandler>();
+builder.Services.AddQueryHandler<GetOrder, OrderReadModel, GetOrderHandler>();
+builder.Services.AddCommandBehavior<CreateOrder, ValidateCreateOrderBehavior>();
+builder.Services.AddOpenGenericCommandBehavior(typeof(LoggingBehavior<>));
+```
+
+`AddChatterCqrsWithExplicitHandlers` registers the dispatchers and the Command Pipeline without the scan. `AddOpenGenericCommandBehavior` applies one open generic behavior to every Command.
+
+You can also let the compiler write these calls. Referencing `Chatter.CQRS` adds a source generator that emits `Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(IServiceCollection)`, which registers every non-generic handler in your project:
+
+```csharp
+Chatter.CQRS.SourceGenerated.GeneratedHandlerRegistration.RegisterAll(builder.Services);
+```
+
+Under Native AOT:
+
+- `Query<TResult>(IQuery<TResult>)` dispatches only queries whose handler was added with `AddQueryHandler` or the generated registration. For any other query it throws `InvalidOperationException`. `Query<TQuery, TResult>(TQuery)` has no such limit.
+- An open generic behavior added with `AddOpenGenericCommandBehavior` needs Commands that are reference types.
+
 
 ## Configuration
 

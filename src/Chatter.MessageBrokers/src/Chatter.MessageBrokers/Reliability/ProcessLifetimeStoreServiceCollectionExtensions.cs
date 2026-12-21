@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Chatter.CQRS.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,7 +18,7 @@ namespace Chatter.MessageBrokers.Reliability
         /// The method is internal because C# forbids a public method whose generic constraint names a less-accessible
         /// type (CS0703), and <see cref="IProcessLifetimeStore"/> is internal.
         /// </remarks>
-        internal static IServiceCollection AddProcessLifetimeDefault<TService, TImplementation>(this IServiceCollection services)
+        internal static IServiceCollection AddProcessLifetimeDefault<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceCollection services)
             where TService : class
             where TImplementation : class, TService, IProcessLifetimeStore
             => services.AddIfNotRegistered<TService, TImplementation>(ServiceLifetime.Singleton);

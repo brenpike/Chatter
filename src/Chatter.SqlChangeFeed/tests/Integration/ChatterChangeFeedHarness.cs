@@ -162,6 +162,13 @@ namespace Chatter.SqlChangeFeed.Tests.Integration
             }
         }
 
+        // Runs the same migration through the non-generic UseChangeFeedSqlMigrationsAsync(Type) overload.
+        public async Task RunMigrationsByTypeAsync()
+        {
+            using var migrationCts = new CancellationTokenSource(MigrationTimeout);
+            await _provider.UseChangeFeedSqlMigrationsAsync(typeof(TRow), migrationCts.Token).ConfigureAwait(false);
+        }
+
         // Runs the PRODUCTION change-feed uninstall: resolves ISqlDependencyManager<TRow> and executes the
         // uninstall stored proc, dropping the trigger + Service Broker objects. Bounded for the same reason as
         // RunMigrationsAsync.
